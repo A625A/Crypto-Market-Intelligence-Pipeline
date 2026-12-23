@@ -112,6 +112,20 @@ def verify_macro_provenance(macro: pd.DataFrame, fred_raw_path: Path) -> None:
         ) from error
 
 
+def add_targets(frame: pd.DataFrame, *, date_col="open_time") -> pd.DataFrame:
+    """Match only the same asset's exact next calendar day. Keep unmatched rows."""
+    tomorrow = frame[["symbol", date_col, "close"]].rename(
+        columns={"close": "target_close_next_1d"}
+    )
+    tomorrow[date_col] -= pd.Timedelta(days=1)
+    result = frame.merge(tomorrow, on=["symbol", date_col], how="left", validate="one_to_one")
+    returns = (result["target_close_next_1d"] - result["close"]) / result["close"]
+    if np.isinf(returns.dropna()).any():
+        raise ValueError("Target return contains infinite values.")
+    result["target_return_next_1d"] = returns
+    return result
+
+
 def build_modeling_dataset(
     candles: pd.DataFrame,
     market: pd.DataFrame,
@@ -181,14 +195,8 @@ def build_modeling_dataset(
 
     predictors = [column for column in result if column not in KEYS + AUDIT_COLUMNS]
     result["missing_feature_count"] = result[predictors].isna().sum(axis=1)
-    # A calendar-key join cannot accidentally label t with t+2 or another asset.
-    tomorrow = prices.rename(columns={"close": "_next_close"}).copy()
-    tomorrow["date"] -= pd.Timedelta(days=1)
-    result = result.merge(tomorrow, on=KEYS, how="left", validate="one_to_one")
-    returns = (result.pop("_next_close") - result["close"]) / result["close"]
-    if np.isinf(returns.dropna()).any():
-        raise ValueError("Target return contains infinite values.")
-    result[TARGET_COLUMNS[0]] = returns
+    result = add_targets(result, date_col="date").drop(columns="target_close_next_1d")
+    returns = result[TARGET_COLUMNS[0]]
     result[TARGET_COLUMNS[1]] = returns.gt(0).astype("Int8").where(returns.notna())
     result[TARGET_COLUMNS[2]] = returns.gt(return_threshold).astype("Int8").where(returns.notna())
     result = result.sort_values(KEYS).reset_index(drop=True)

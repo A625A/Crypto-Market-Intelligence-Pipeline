@@ -128,3 +128,18 @@ def test_clean_fred_macro_rejects_current_vintage_payloads(tmp_path):
 
     with pytest.raises(ValueError, match="initial-release FRED observations"):
         clean_fred_macro(raw_path, output_path)
+
+
+def test_replay_freezes_at_collection_day_even_when_run_later(tmp_path):
+    raw = tmp_path / "raw.json"
+    raw.write_text(json.dumps({
+        "metadata": {"observation_end": "2024-01-03"},
+        "series": {"rate": {"data": {
+            "output_type": 4, "realtime_end": "2024-01-03",
+            "observations": [
+                {"date": "2024-01-01", "realtime_start": "2024-01-02", "value": "1"},
+                {"date": "2024-01-02", "realtime_start": "2024-01-03", "value": "2"},
+            ],
+        }}},
+    }))
+    assert clean_fred_macro(raw, tmp_path / "out.csv")["rate"].tolist() == [1]

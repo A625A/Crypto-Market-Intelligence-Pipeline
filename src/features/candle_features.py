@@ -35,7 +35,6 @@ def add_candle_features(group: pd.DataFrame) -> pd.DataFrame:
     volume = group["volume"]
     quote_volume = group["quote_asset_volume"]
     trades = group["number_of_trades"]
-    next_close = close.shift(-1)
 
     # Return features
     group["return_1d"] = close.pct_change(1)
@@ -83,9 +82,6 @@ def add_candle_features(group: pd.DataFrame) -> pd.DataFrame:
 
     group["quote_volume_change_1d"] = quote_volume.pct_change(1)
     group["trade_count_change_1d"] = trades.pct_change(1)
-
-    group["target_close_next_1d"] = next_close
-    group["target_return_next_1d"] = (next_close / close) - 1
 
     return group
 
@@ -185,11 +181,6 @@ def create_candle_features(
         "quote_volume_change_1d",
         "trade_count_change_1d",
     ]
-    target_columns = [
-        "target_close_next_1d",
-        "target_return_next_1d",
-    ]
-
     numeric_values = feature_df.select_dtypes(include="number").to_numpy()
     infinite_count = np.isinf(numeric_values).sum()
 
@@ -200,10 +191,10 @@ def create_candle_features(
 
     before_feature_dropna = len(feature_df)
 
-    feature_df = feature_df.dropna(subset=feature_columns + target_columns)
+    feature_df = feature_df.dropna(subset=feature_columns)
 
     logger.info(
-        "Dropped %s rows with incomplete rolling features or targets",
+        "Dropped %s rows with incomplete rolling features",
         before_feature_dropna - len(feature_df),
     )
 
@@ -220,7 +211,7 @@ def create_candle_features(
         "volume",
         "quote_asset_volume",
         "number_of_trades",
-    ] + feature_columns + target_columns
+    ] + feature_columns
 
     feature_df = feature_df[output_columns].reset_index(drop=True)
 

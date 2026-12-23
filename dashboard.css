@@ -1,0 +1,26 @@
+.stMainBlockContainer {max-width:1180px; padding:1.75rem 2rem 3rem}
+header[data-testid="stHeader"] {background:transparent; height:0}
+.mast,.deadline {display:flex; justify-content:space-between; gap:12px; align-items:baseline; flex-wrap:wrap}
+.mast h1 {font-size:2rem; font-weight:600; padding:0; letter-spacing:-.03em}
+.mast span,.quiet,.quotes span {font-size:14px; color:#a3b3bd; font-weight:400}
+.deadline {margin-top:8px; font-variant-numeric:tabular-nums}
+.deadline strong {font-size:18px; font-weight:600}
+.quiet {margin-top:4px}
+.quotes {overflow-x:auto; border:1px solid #303a40; border-radius:8px; background:#151b1f}
+.quotes table {width:100%; white-space:nowrap; font-variant-numeric:tabular-nums; border-collapse:collapse}
+.quotes :is(td,th) {padding:14px 16px; text-align:right; font-size:16px; font-weight:500; border:none}
+.quotes th:first-child {text-align:left}
+.quotes tr>*:last-child {font-size:14px; color:#a3b3bd}
+.quotes thead th,.quotes thead th:last-child {font-size:14px; font-weight:400; color:#a3b3bd}
+.quotes tbody tr {border-top:1px solid #293238}
+.quotes tbody tr:hover {background:#1c2328}
+.gain {color:#74dbb1}
+.loss {color:#ff938e}
+.estimate {color:#ffca79}
+@media (max-width:720px) {
+  .stMainBlockContainer {padding:1.5rem 1rem 3rem}
+  .quotes :is(td,th) {padding:12px}
+}
+.mast h1 {margin:0; padding:0; line-height:1.25}
+button[data-testid="stBaseButton-primary"] p {color:#0c201b; font-weight:600}
+.stMainBlockContainer [data-testid="stCaptionContainer"] p {color:#adbac3; opacity:1}

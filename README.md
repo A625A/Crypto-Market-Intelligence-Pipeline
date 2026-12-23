@@ -1,12 +1,48 @@
 # Crypto Market Intelligence Pipeline
 
-> **Work in progress**
+## Daily close · local prototype V0.1
 
-A Python data pipeline for cryptocurrency research
+Record a next-day Binance spot forecast for BTCUSDT, ETHUSDT and SOLUSDT,
+then compare it with the actual close. This is an educational research tool.
+No exchange key is needed. Use Python 3.13 from this directory.
 
-It currently pulls market, macroeconomic, and sentiment data for `BTCUSDT`, `ETHUSDT`, and `SOLUSDT`, cleans and validates the data, and combines feature tables into a daily modeling dataset.
+```bash
+# First setup only, skip venv creation if it already exists
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m streamlit run app.py
+```
 
-I started this project to get more experience working with multiple data sources and time-series data before moving into modeling and backtesting
+Open [the local app](http://127.0.0.1:8501). Stop with Ctrl+C.
+
+1. **Refresh market data** after 18:00 Guatemala, the UTC midnight boundary.
+   The first run needs internet access to Binance. A failed refresh preserves
+   the last verified snapshot. Older data remains available for inspection.
+2. **Evaluate completed forecasts** when you have previous predictions. Check
+   Prediction history for realized outcomes and probability scores.
+3. **Generate and save forecasts** for the current open target. Before 18:00
+   the target closes this evening. After 18:00 refresh first for tomorrow's
+   target. A repeat preserves the first issue time, values and validation.
+   The horizon runs from actual issuance to the target close.
+4. Inspect Model & data quality. The [historical comparison](docs/evaluation/results.md)
+   and live scores answer different questions. A model may trail a benchmark.
+
+The dashboard reads only local products. Refresh preserves Binance responses
+as Bronze, validates 730 completed candles per pair as Silver and builds Gold
+Parquet predictors. Generation fits standardized logistic and Ridge models.
+SQLite preserves forecasts, validation reports and separate outcomes. Keep
+the whole ignored `data/prototype/` directory to retain history across restarts.
+Close the app before copying it for local backup. No scheduler runs.
+
+See the [market](docs/contracts/market.md) and [forecast](docs/contracts/forecasts.md)
+contracts, [decision](docs/adr/0002-local-daily-forecasts.md),
+[research protocol](docs/evaluation/protocol.md), [source review](docs/data-feasibility.md)
+and [progress](docs/PROGRESS.md). Use [PROMPTS.md](PROMPTS.md) to resume in Codex.
+
+## Independent research pipelines
+
+These pre-existing workflows build a combined research table and separate news
+features. They are optional for the market-only app. Keep provider data private.
 
 ## Data Sources
 
@@ -16,6 +52,7 @@ I started this project to get more experience working with multiple data sources
 |CoinGecko|Crypto market data|
 |FRED|Macroeconomic data|
 |Alternative.me|Fear & Greed Index|
+|NewsAPI|Separate timestamped article snapshots|
 
 ## Current Pipeline
 
@@ -461,8 +498,8 @@ does not extrapolate beyond the macro table. `has_candle_features`,
 `has_market_features`, `has_macro_features`, and `has_sentiment_features` indicate
 whether a source row matched (not whether all its values are populated).
 `missing_feature_count` counts null numeric predictors, excluding targets and
-audit fields. The existing candle builder omits warm-up and final-day rows, so
-those grid rows retain null candle features here.
+audit fields. The candle builder omits incomplete warm-up rows. The latest valid predictors
+survive even when no target exists. Rebuild older candle features to adopt this change.
 
 Targets are rebuilt from cleaned prices using an exact same-asset `date + 1 day`
 lookup; legacy future-price columns from the candle table are discarded:
@@ -519,17 +556,8 @@ FRED requests initial-release observations and release dates within the requeste
 two-year window. If any required series fails, extraction exits with an error
 and leaves the previous raw file unchanged.
 
-Each source is run separately. There is no combined pipeline runner, trained
-model, backtester, or dashboard yet.
-
-## Next Steps
-
-The main things I still want to add are:
-
-- Add one orchestration workflow
-- Build the first modeling experiments
-- Add walk-forward validation
-- Add backtesting
-- Build a dashboard
-
-There is no live trading functionality at this point.
+New FRED downloads freeze the UTC collection day. Older matching vintage
+bounds provide the same cutoff. Legacy inputs without either signal warn and
+still use the run date. The standalone Binance CSV records a conservative
+request start per asset. Old undated files lose the unprovable final candle
+on replay. The dashboard uses independent immutable snapshots.
