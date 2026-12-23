@@ -6,6 +6,7 @@ import pytest
 from pandas.testing import assert_frame_equal
 
 from src.features import macro_features
+from src.features.candle_features import create_candle_features
 from src.features import modeling_dataset as dataset
 from src.transformers.clean_fred_macro import clean_fred_macro
 
@@ -182,6 +183,36 @@ def test_asset_boundaries_need_not_share_start_or_end_dates(frames):
     eth = result.loc[result["symbol"].eq("ETHUSDT")]
     assert eth.iloc[0]["target_return_next_1d"] == pytest.approx(.1)
     assert pd.isna(eth.iloc[-1]["target_return_next_1d"])
+
+
+def test_newest_day_has_candle_features_and_null_targets(tmp_path, frames):
+    periods = 80
+    close = np.arange(periods) + 100.
+    prices = pd.DataFrame({
+        "symbol": "BTCUSDT",
+        "open_time": pd.date_range("2024-02-13", periods=periods, tz="UTC"),
+        "open": close - 0.5, "high": close + 1., "low": close - 2., "close": close,
+        "volume": close * 10, "quote_asset_volume": close * 1000,
+        "number_of_trades": close * 5,
+    })
+    prices_path = tmp_path / "prices.csv"
+    prices.to_csv(prices_path, index=False)
+    frames["prices"] = prices
+    frames["candles"] = create_candle_features(prices_path, tmp_path / "candles.parquet")
+    for name in ("market", "sentiment"):
+        frames[name] = frames[name].query("symbol == 'BTCUSDT'")
+
+    result = dataset.build_modeling_dataset(**frames)
+    newest = result.iloc[-1]
+
+    assert newest["date"] == pd.Timestamp("2024-05-02")
+    assert newest["has_candle_features"]
+    assert newest[["return_30d", "volatility_72d", "sma_72d"]].notna().all()
+    assert newest[dataset.TARGET_COLUMNS].isna().all()
+    # Removing rows without a label leaves every other day available for training.
+    labeled = result.dropna(subset=dataset.TARGET_COLUMNS)
+    assert len(labeled) == periods - 1
+    assert labeled["date"].max() < newest["date"]
 
 
 def write_sources(tmp_path, frames):

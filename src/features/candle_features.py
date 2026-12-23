@@ -200,10 +200,11 @@ def create_candle_features(
 
     before_feature_dropna = len(feature_df)
 
-    feature_df = feature_df.dropna(subset=feature_columns + target_columns)
+    # Keep each symbol's newest day: its features are known, its target is not yet.
+    feature_df = feature_df.dropna(subset=feature_columns)
 
     logger.info(
-        "Dropped %s rows with incomplete rolling features or targets",
+        "Dropped %s rows with incomplete rolling features",
         before_feature_dropna - len(feature_df),
     )
 

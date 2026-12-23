@@ -509,8 +509,9 @@ does not extrapolate beyond the macro table. `has_candle_features`,
 `has_market_features`, `has_macro_features`, and `has_sentiment_features` indicate
 whether a source row matched (not whether all its values are populated).
 `missing_feature_count` counts null numeric predictors, excluding targets and
-audit fields. The existing candle builder omits warm-up and final-day rows, so
-those grid rows retain null candle features here.
+audit fields. The candle builder omits warm-up rows, so those grid rows retain
+null candle features here. It keeps each asset's newest day, whose features are
+known but whose target is still null; that is the row to forecast from.
 
 Targets are rebuilt from cleaned prices using an exact same-asset `date + 1 day`
 lookup; legacy future-price columns from the candle table are discarded:

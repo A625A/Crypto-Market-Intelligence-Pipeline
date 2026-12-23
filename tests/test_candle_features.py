@@ -36,11 +36,11 @@ def test_create_candle_features_preserves_symbol_and_adds_next_day_targets(tmp_p
     assert "target_close_next_1d" in features.columns
     assert "target_return_next_1d" in features.columns
     assert features["symbol"].unique().tolist() == ["BTCUSDT"]
-    assert len(features) == 7
+    assert len(features) == 8
 
     raw_df["open_time"] = pd.to_datetime(raw_df["open_time"], utc=True)
 
-    for _, row in features.iterrows():
+    for _, row in features.iloc[:-1].iterrows():
         next_close = raw_df.loc[
             raw_df["open_time"] == row["open_time"] + pd.Timedelta(days=1),
             "close",
@@ -49,11 +49,32 @@ def test_create_candle_features_preserves_symbol_and_adds_next_day_targets(tmp_p
         assert row["target_close_next_1d"] == next_close
         assert row["target_return_next_1d"] == (next_close / row["close"]) - 1
 
-    assert features["open_time"].max() < raw_df["open_time"].max()
     assert output_path.exists()
 
     saved = pd.read_parquet(output_path)
     assert len(saved) == len(features)
+
+
+def test_create_candle_features_keeps_newest_day_with_empty_targets(tmp_path):
+    input_path = tmp_path / "binance_ohlcv_clean.csv"
+    output_path = tmp_path / "candle_features.parquet"
+    btc = make_clean_ohlcv_rows()
+    eth = make_clean_ohlcv_rows(periods=78).assign(symbol="ETHUSDT")
+    pd.concat([btc, eth]).to_csv(input_path, index=False)
+
+    create_candle_features(input_path, output_path)
+    saved = pd.read_parquet(output_path)
+
+    target_columns = ["target_close_next_1d", "target_return_next_1d"]
+    newest = saved.groupby("symbol").tail(1).set_index("symbol")
+
+    assert newest.loc["BTCUSDT", "open_time"] == btc["open_time"].max()
+    assert newest.loc["ETHUSDT", "open_time"] == eth["open_time"].max()
+    assert newest[target_columns].isna().all().all()
+    assert newest.drop(columns=target_columns).notna().all().all()
+
+    # Only the newest day of each symbol may have an unknown target.
+    assert saved[target_columns].isna().any(axis=1).sum() == 2
 
 
 def test_create_candle_features_drops_infinite_change_features(tmp_path):
@@ -67,6 +88,9 @@ def test_create_candle_features_drops_infinite_change_features(tmp_path):
     raw_df.to_csv(input_path, index=False)
 
     features = create_candle_features(input_path, output_path)
-    numeric_features = features.select_dtypes(include="number")
+    numeric_features = features.select_dtypes(include="number").drop(
+        columns=["target_close_next_1d", "target_return_next_1d"]
+    )
 
+    assert raw_df.loc[73, "open_time"] not in set(features["open_time"])
     assert np.isfinite(numeric_features.to_numpy()).all()
