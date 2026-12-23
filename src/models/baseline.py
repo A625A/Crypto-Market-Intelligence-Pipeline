@@ -1,8 +1,8 @@
 """
 Baseline model for next-day BTC, ETH and SOL returns.
 
-One ridge regression is fit on all three assets together and compared with
-naive forecasts. Validation is walk-forward: train on the past, forecast the
+Two ridge regressions, one with a default strength and one tuned with Optuna,
+are fit on all three assets together and compared with naive forecasts. Validation is walk-forward: train on the past, forecast the
 next 30 days, move forward, repeat. Settings were fixed before the first run on
 real data, except MAX_STANDARD_DEVIATIONS (see docs/baseline_results.md).
 """
@@ -11,6 +11,7 @@ import logging
 from pathlib import Path
 
 import numpy as np
+import optuna
 import pandas as pd
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import Ridge
@@ -28,6 +29,12 @@ TARGET = "target_return_next_1d"
 MIN_TRAIN_DAYS = 365
 TEST_DAYS = 30
 MAX_STANDARD_DEVIATIONS = 5
+SEARCH_DAYS = 90
+SEARCH_TRIALS = 30
+
+# Rows from this day on are kept for one final test. Every look at them while
+# still changing the model would make that test easier to pass by luck.
+HOLDOUT_START = pd.Timestamp("2026-09-18")
 NAIVE_MODELS = ["zero", "historical_mean", "persistence"]
 
 # Changes, ratios and bounded values only. Price and market-cap levels differ
@@ -59,7 +66,9 @@ def select_labeled_rows(dataset: pd.DataFrame) -> pd.DataFrame:
     return rows.sort_values(["date", "symbol"]).reset_index(drop=True)
 
 
-def make_folds(dates: pd.Series) -> list[tuple[pd.DatetimeIndex, pd.DatetimeIndex]]:
+def make_folds(
+    dates: pd.Series, min_train_days: int = MIN_TRAIN_DAYS,
+) -> list[tuple[pd.DatetimeIndex, pd.DatetimeIndex]]:
     """Split by date, so the three assets always share the same fold.
 
     The label of day t is only known at the close of t + 1. The last training
@@ -67,20 +76,27 @@ def make_folds(dates: pd.Series) -> list[tuple[pd.DatetimeIndex, pd.DatetimeInde
     the first test day.
     """
     dates = pd.DatetimeIndex(dates.unique()).sort_values()
-    if len(dates) <= MIN_TRAIN_DAYS:
+    if len(dates) <= min_train_days:
         raise ValueError(
-            f"Not enough history: {len(dates)} days, need more than {MIN_TRAIN_DAYS}."
+            f"Not enough history: {len(dates)} days, need more than {min_train_days}."
         )
     folds = []
-    for start in range(MIN_TRAIN_DAYS, len(dates), TEST_DAYS):
+    for start in range(min_train_days, len(dates), TEST_DAYS):
         test_dates = dates[start:start + TEST_DAYS]
         train_dates = dates[dates + pd.Timedelta(days=1) < test_dates[0]]
         folds.append((train_dates, test_dates))
     return folds
 
 
-def make_model():
-    """The imputer and scaler are fit inside each fold, on training rows only.
+def make_search_folds(dates: pd.Series) -> list[tuple[pd.DatetimeIndex, pd.DatetimeIndex]]:
+    """Use the same splitting rule inside a training window, on its last 90 days."""
+    return make_folds(dates, min_train_days=dates.nunique() - SEARCH_DAYS)
+
+
+def make_model(alpha: float = 1.0):
+    """A larger alpha pulls the weights harder toward zero.
+
+    The imputer and scaler are fit inside each fold, on training rows only.
 
     CoinGecko's free plan covers one year, so its features can be empty for a
     whole early training window. Those columns are kept as constants.
@@ -95,8 +111,36 @@ def make_model():
         FunctionTransformer(np.clip, kw_args={
             "a_min": -MAX_STANDARD_DEVIATIONS, "a_max": MAX_STANDARD_DEVIATIONS,
         }),
-        Ridge(alpha=1.0),
+        Ridge(alpha=alpha),
     )
+
+
+def fit_tuned_model(train: pd.DataFrame):
+    """Return a model fit on all of `train`, with settings chosen from `train` alone.
+
+    Pass only rows whose returns are already known on the forecast day. Each
+    candidate is trained on the earlier days and scored by squared error on the
+    last 90 days. The seed is fixed, so the same rows always give the same model.
+    """
+    folds = [
+        (train[train["date"].isin(train_dates)], train[train["date"].isin(test_dates)])
+        for train_dates, test_dates in make_search_folds(train["date"])
+    ]
+
+    def squared_error(trial: optuna.Trial) -> float:
+        # The range runs from almost no shrinkage to weights of nearly zero.
+        model = make_model(trial.suggest_float("alpha", 1e-2, 1e6, log=True))
+        errors = [
+            model.fit(past[FEATURES], past[TARGET]).predict(later[FEATURES]) - later[TARGET]
+            for past, later in folds
+        ]
+        return float((np.concatenate(errors) ** 2).mean())
+
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    study = optuna.create_study(sampler=optuna.samplers.TPESampler(seed=0))
+    study.optimize(squared_error, n_trials=SEARCH_TRIALS)
+    logger.info("Best settings: %s", study.best_params)
+    return make_model(**study.best_params).fit(train[FEATURES], train[TARGET])
 
 
 def walk_forward(rows: pd.DataFrame) -> pd.DataFrame:
@@ -105,11 +149,11 @@ def walk_forward(rows: pd.DataFrame) -> pd.DataFrame:
     for train_dates, test_dates in make_folds(rows["date"]):
         train = rows[rows["date"].isin(train_dates)]
         test = rows[rows["date"].isin(test_dates)]
-        model = make_model().fit(train[FEATURES], train[TARGET])
 
         result = test[["symbol", "date"]].copy()
         result["actual"] = test[TARGET]
-        result["ridge"] = model.predict(test[FEATURES])
+        result["ridge"] = make_model().fit(train[FEATURES], train[TARGET]).predict(test[FEATURES])
+        result["tuned_ridge"] = fit_tuned_model(train).predict(test[FEATURES])
         result["zero"] = 0.0
         result["historical_mean"] = test["symbol"].map(train.groupby("symbol")[TARGET].mean())
         result["persistence"] = test["return_1d"]
@@ -124,7 +168,7 @@ def score_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
     groups = [("ALL", predictions), *predictions.groupby("symbol")]
     scores = []
     for symbol, group in groups:
-        for model in ["ridge", *NAIVE_MODELS]:
+        for model in ["ridge", "tuned_ridge", *NAIVE_MODELS]:
             errors = group[model] - group["actual"]
             scores.append({
                 "symbol": symbol,
@@ -139,24 +183,25 @@ def score_predictions(predictions: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(scores)
 
 
-def compare_with_naive(predictions: pd.DataFrame) -> pd.DataFrame:
-    """Check whether ridge's advantage is larger than day-to-day noise.
+def compare_models(predictions: pd.DataFrame, model: str, references: list[str]) -> pd.DataFrame:
+    """Check whether a model's advantage is larger than day-to-day noise.
 
     BTC, ETH and SOL move together, so errors are averaged per day first and
     each day counts once. A t-statistic above 2 is required to claim a win.
     """
-    squared_errors = predictions[["ridge", *NAIVE_MODELS]].sub(predictions["actual"], axis=0) ** 2
+    squared_errors = predictions[[model, *references]].sub(predictions["actual"], axis=0) ** 2
     daily = squared_errors.groupby(predictions["date"]).mean()
     comparison = []
-    for naive in NAIVE_MODELS:
-        improvement = daily[naive] - daily["ridge"]
+    for reference in references:
+        improvement = daily[reference] - daily[model]
         t_stat = improvement.mean() / (improvement.std() / np.sqrt(len(improvement)))
         comparison.append({
-            "naive": naive,
+            "model": model,
+            "reference": reference,
             "days": len(improvement),
             "mse_improvement": improvement.mean(),
             "t_stat": t_stat,
-            "beats_naive": t_stat > 2,
+            "beats": t_stat > 2,
         })
     return pd.DataFrame(comparison)
 
@@ -168,10 +213,15 @@ def run_baseline(input_path: Path = INPUT_PATH, output_dir: Path = OUTPUT_DIR) -
         raise FileNotFoundError(
             f"Modeling dataset not found: {input_path}. Run python -m src.run_pipeline first."
         )
-    rows = select_labeled_rows(pd.read_parquet(input_path))
+    dataset = pd.read_parquet(input_path)
+    rows = select_labeled_rows(dataset[dataset["date"] < HOLDOUT_START])
+    logger.info("Rows from %s on are held out for the final test.", HOLDOUT_START.date())
     predictions = walk_forward(rows)
     scores = score_predictions(predictions)
-    comparison = compare_with_naive(predictions)
+    comparison = pd.concat([
+        compare_models(predictions, "ridge", NAIVE_MODELS),
+        compare_models(predictions, "tuned_ridge", [*NAIVE_MODELS, "ridge"]),
+    ], ignore_index=True)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     predictions.to_parquet(output_dir / "predictions.parquet", index=False)
@@ -179,12 +229,10 @@ def run_baseline(input_path: Path = INPUT_PATH, output_dir: Path = OUTPUT_DIR) -
     comparison.to_csv(output_dir / "comparison.csv", index=False)
 
     logger.info("Walk-forward scores:\n%s", scores.round(4).to_string(index=False))
-    logger.info("Ridge against naive forecasts:\n%s", comparison.to_string(index=False))
-    if comparison["beats_naive"].all():
-        logger.info("Ridge beats every naive forecast on this period.")
-    else:
-        lost = comparison.loc[~comparison["beats_naive"], "naive"].tolist()
-        logger.info("Ridge does NOT reliably beat: %s", ", ".join(lost))
+    logger.info("Models against references:\n%s", comparison.to_string(index=False))
+    for model, group in comparison.groupby("model"):
+        lost = group.loc[~group["beats"], "reference"].tolist()
+        logger.info("%s does NOT reliably beat: %s", model, ", ".join(lost) or "none, it beats all")
     logger.info("Saved results to %s", output_dir)
     return scores
 

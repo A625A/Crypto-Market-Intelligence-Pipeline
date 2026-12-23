@@ -7,6 +7,11 @@ from src.models import baseline
 SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
 
 
+@pytest.fixture(autouse=True)
+def short_search(monkeypatch):
+    monkeypatch.setattr(baseline, "SEARCH_TRIALS", 8)
+
+
 @pytest.fixture
 def dataset():
     """450 days per asset: 10 warm-up rows, then features, then one unlabeled day."""
@@ -71,7 +76,8 @@ def test_future_changes_cannot_affect_earlier_predictions(dataset):
     earlier = before["date"] < change
     assert earlier.any() and not earlier.all()
     pd.testing.assert_frame_equal(before[earlier], after[earlier])
-    assert not before.loc[~earlier, "ridge"].equals(after.loc[~earlier, "ridge"])
+    for model in ("ridge", "tuned_ridge"):
+        assert not before.loc[~earlier, model].equals(after.loc[~earlier, model])
 
 
 def test_naive_forecasts_use_only_past_returns(dataset):
@@ -92,7 +98,7 @@ def test_features_missing_for_a_whole_training_window_are_tolerated(dataset):
     early = dataset["date"] < "2025-01-20"
     dataset.loc[early, "market_cap_change_1d"] = np.nan
     predictions = baseline.walk_forward(baseline.select_labeled_rows(dataset))
-    assert np.isfinite(predictions["ridge"]).all()
+    assert np.isfinite(predictions[["ridge", "tuned_ridge"]]).all().all()
 
 
 def test_one_corrupt_input_cannot_produce_an_extreme_forecast(dataset):
@@ -104,11 +110,54 @@ def test_one_corrupt_input_cannot_produce_an_extreme_forecast(dataset):
     assert predictions.loc[predictions["date"] == corrupt, "ridge"].abs().max() < 0.05
 
 
-def test_ridge_beats_naive_forecasts_when_a_signal_exists(dataset):
+def test_both_models_beat_naive_forecasts_when_a_signal_exists(dataset):
     dataset[baseline.TARGET] = 0.02 * dataset["return_1d"].where(dataset[baseline.TARGET].notna())
     predictions = baseline.walk_forward(baseline.select_labeled_rows(dataset))
-    comparison = baseline.compare_with_naive(predictions).set_index("naive")
-    assert comparison["beats_naive"].all()
+    for model in ("ridge", "tuned_ridge"):
+        assert baseline.compare_models(predictions, model, baseline.NAIVE_MODELS)["beats"].all()
+
+
+def test_search_shrinks_noise_and_keeps_a_real_signal(dataset):
+    rows = baseline.select_labeled_rows(dataset)
+    noise = baseline.fit_tuned_model(rows).predict(rows[baseline.FEATURES])
+    untuned = baseline.make_model().fit(rows[baseline.FEATURES], rows[baseline.TARGET])
+    assert noise.std() < 0.5 * untuned.predict(rows[baseline.FEATURES]).std()
+
+    rows[baseline.TARGET] = 0.02 * rows["return_1d"]
+    signal = baseline.fit_tuned_model(rows).predict(rows[baseline.FEATURES])
+    assert np.corrcoef(signal, rows[baseline.TARGET])[0, 1] > 0.95
+    assert signal.std() > 0.8 * rows[baseline.TARGET].std()
+
+
+def test_search_is_repeatable(dataset):
+    rows = baseline.select_labeled_rows(dataset)
+    first, second = (baseline.fit_tuned_model(rows).predict(rows[baseline.FEATURES])
+                     for _ in range(2))
+    np.testing.assert_array_equal(first, second)
+
+
+def test_settings_are_scored_on_the_last_90_training_days(dataset):
+    dates = pd.date_range("2024-01-01", periods=365)
+    folds = baseline.make_search_folds(pd.Series(dates))
+    assert [len(test) for _, test in folds] == [30, 30, 30]
+    assert folds[0][1].min() == dates[-90]
+    assert folds[-1][1].max() == dates[-1]
+    for train_dates, test_dates in folds:
+        assert train_dates.max() + pd.Timedelta(days=1) < test_dates.min()
+
+
+def test_holdout_days_are_not_used(dataset, tmp_path, monkeypatch):
+    holdout = dataset["date"].max() - pd.Timedelta(days=20)
+    monkeypatch.setattr(baseline, "HOLDOUT_START", holdout)
+    clean, changed = tmp_path / "clean.parquet", tmp_path / "changed.parquet"
+    dataset.to_parquet(clean, index=False)
+    dataset.loc[dataset["date"] >= holdout, baseline.TARGET] = 9.0
+    dataset.to_parquet(changed, index=False)
+
+    scores = [baseline.run_baseline(path, tmp_path / path.stem) for path in (clean, changed)]
+    pd.testing.assert_frame_equal(*scores)
+    saved = pd.read_parquet(tmp_path / "clean/predictions.parquet")
+    assert saved["date"].max() < holdout
 
 
 def test_scores_are_computed_per_asset_and_overall():
@@ -116,7 +165,7 @@ def test_scores_are_computed_per_asset_and_overall():
         "symbol": ["BTCUSDT", "BTCUSDT", "ETHUSDT", "ETHUSDT"],
         "date": pd.to_datetime(["2025-01-01", "2025-01-02"] * 2),
         "actual": [0.02, -0.02, 0.01, 0.0],
-        "ridge": [0.02, 0.02, 0.01, 0.0],
+        "ridge": [0.02, 0.02, 0.01, 0.0], "tuned_ridge": 0.0,
         "zero": 0.0, "historical_mean": 0.01, "persistence": -0.01,
     })
     scores = baseline.score_predictions(predictions).set_index(["symbol", "model"])
@@ -138,12 +187,12 @@ def test_comparison_counts_days_not_correlated_asset_rows():
         "actual": 0.0, "ridge": [0.1, 0.3] * 3,
         "zero": 0.0, "historical_mean": 0.0, "persistence": 0.0,
     })
-    row = baseline.compare_with_naive(predictions).set_index("naive").loc["zero"]
+    row = baseline.compare_models(predictions, "ridge", ["zero"]).iloc[0]
     # Daily squared-error improvements are -0.01 and -0.09.
     assert row["days"] == 2
     assert row["mse_improvement"] == pytest.approx(-0.05)
     assert row["t_stat"] == pytest.approx(-0.05 / 0.04)
-    assert not row["beats_naive"]
+    assert not row["beats"]
 
 
 def test_file_run_saves_predictions_and_metrics(dataset, tmp_path):
@@ -153,7 +202,8 @@ def test_file_run_saves_predictions_and_metrics(dataset, tmp_path):
     predictions = pd.read_parquet(tmp_path / "out/predictions.parquet")
     assert not predictions.duplicated(["symbol", "date"]).any()
     assert set(pd.read_csv(tmp_path / "out/metrics.csv")["symbol"]) == {"ALL", *SYMBOLS}
-    assert len(pd.read_csv(tmp_path / "out/comparison.csv")) == 3
+    # Ridge faces the three naive forecasts, tuned ridge also faces ridge.
+    assert len(pd.read_csv(tmp_path / "out/comparison.csv")) == 7
 
 
 def test_missing_dataset_names_the_command_to_run(tmp_path):

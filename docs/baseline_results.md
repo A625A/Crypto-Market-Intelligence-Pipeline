@@ -1,12 +1,13 @@
 # Baseline model results
 
-**The ridge baseline does not beat predicting a zero return.** Its squared
-error is about 7% higher than the zero forecast's, for each version of the data tested.
+**Neither ridge model beats predicting a zero return.** With its default
+strength, ridge has about 7% more squared error than the zero forecast. Tuning
+with Optuna closes nearly all of that gap by shrinking the weights almost to zero.
 
 ## Setup
 
 - **Target:** `target_return_next_1d`, for BTC, ETH and SOL.
-- **Model:** one ridge regression (`alpha=1.0`) on 25 price, volume, CoinGecko,
+- **Models:** two ridge regressions, one with `alpha=1.0` and one tuned (see below), on 25 price, volume, CoinGecko,
   macro and Fear & Greed features, fit on the three assets together. News is not used.
 - **Validation:** expanding walk-forward. At least 365 training days, then
   30-day test blocks, always split by date across all assets. The last training
@@ -20,21 +21,44 @@ error is about 7% higher than the zero forecast's, for each version of the data 
 | Forecast | RMSE | MAE | R² vs zero | Direction accuracy |
 |---|---|---|---|---|
 | Ridge | 0.0310 | 0.0213 | -0.067 | 51.0% |
+| Tuned ridge | 0.0301 | 0.0208 | -0.004 | 50.1% |
 | Zero | 0.0300 | 0.0208 | 0 | 50.9% |
 | Historical mean | 0.0300 | 0.0208 | -0.002 | 48.9% |
 | Persistence | 0.0423 | 0.0300 | -0.986 | 50.3% |
 
 Errors are fractional returns, so 0.03 means 3 percentage points. A zero
 forecast always calls "non-up", so its direction accuracy is the share of
-non-up days. R² against zero is negative for each asset: BTC -0.108, ETH -0.056, SOL -0.058.
+non-up days. R² against zero is negative for each asset, for both ridge models.
 
-| Ridge against | Daily MSE improvement | t-statistic | Beats it (t > 2) |
-|---|---|---|---|
-| Zero | -0.000061 | -2.07 | No |
-| Historical mean | -0.000059 | -2.02 | No |
-| Persistence | 0.000827 | 3.38 | Yes |
+| Model | Compared with | Daily MSE improvement | t-statistic | Beats it (t > 2) |
+|---|---|---|---|---|
+| Ridge | Zero | -0.000061 | -2.07 | No |
+| Ridge | Historical mean | -0.000059 | -2.02 | No |
+| Ridge | Persistence | 0.000827 | 3.38 | Yes |
+| Tuned ridge | Zero | -0.000003 | -0.59 | No |
+| Tuned ridge | Historical mean | -0.000001 | -0.25 | No |
+| Tuned ridge | Persistence | 0.000884 | 3.77 | Yes |
+| Tuned ridge | Ridge | 0.000057 | 2.22 | Yes |
 
 Each day counts once in this test, because the three assets move together.
+
+## Tuning
+
+`alpha` sets how strongly the weights are pulled toward zero. In each
+walk-forward step, Optuna tries 30 values between 0.01 and 1,000,000. It scores
+them on the last 90 training days only, so it never sees the test block.
+
+It chose about 960,000, near the top of the range, in 5 of the 10 steps. The
+other five were between 1,700 and 7,400, far above the default of 1. At the top
+of the range the model predicts almost the same small average return every day.
+**This means these features gave little usable linear signal in this period.**
+It does not rule out signal that a different model or other features could find.
+
+Rows from 2026-09-18 on are excluded from every run (`HOLDOUT_START`). They are
+kept for one final test, where a model must beat both zero and the untuned
+ridge with t above 2. That period covers about 95 days, so it can only confirm a
+large improvement. The market-only forecast on `prototype/daily-forecast-v01`
+was already validated on most of those days, so they are new to this model but not to the project.
 
 ## Which data and code this used
 
@@ -43,7 +67,7 @@ Each day counts once in this test, because the three assets move together.
   on `main` would have accepted it as complete.
 - **CoinGecko dates:** the table uses the cleaner on `main`, where CoinGecko
   values sit one day late. With the fix from pull request 5, R² vs zero is
-  -0.068 and the t-statistic against zero is -2.33, so the conclusion is the same.
+  -0.068 for ridge and -0.002 for tuned ridge, so the conclusion is the same.
 - **Newest-day candle fix:** not on `main` at the time of this run. It does not
   change these scores, because the newest day has no label. It does matter for
   forecasting tomorrow, which this baseline does not do.
@@ -55,7 +79,7 @@ The first run gave R² vs zero of -0.323. Most of that came from one forecast of
 volume as 0.34 billion USD instead of tens of billions. Scaled inputs are now
 clipped to 5 standard deviations. This setting was added after seeing
 results, so treat the improvement from -0.323 to -0.067 as a data repair, not
-as evidence of skill. The model lost to zero both ways.
+as evidence of skill. The model lost to zero both ways. The holdout days were not used for this change.
 
 ## Limits
 
