@@ -163,7 +163,8 @@ changing cleaner, feature, or modeling behavior. Approved decisions:
   URLs before claiming pagination completed. Invalid pages, changed totals,
   duplicate results, count mismatches, early empty pages, provider limits and
   exhausted request allowances cannot become successful empty scans. Preserve
-  downloaded article evidence. Do not split publication intervals automatically.
+  downloaded article evidence. Ticket 03 supersedes the original decision not
+  to split publication intervals automatically.
 - Record `retrieved_at` after a private payload checkpoint has been flushed and
   synced to disk. Then publish the complete envelope atomically without replacing
   a previous asset file. The timestamp represents payload preservation, not

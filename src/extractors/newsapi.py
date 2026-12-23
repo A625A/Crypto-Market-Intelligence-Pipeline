@@ -16,6 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ENV_PATH = PROJECT_ROOT / '.env'
 RAW_PATH = PROJECT_ROOT / 'data/raw/newsapi'
 URL = 'https://newsapi.org/v2/everything'
+PAGE_SIZE = 100  # NewsAPI's maximum per request.
 QUERY_VERSION = 'direct-assets-v1'
 CONTEXT = 'crypto OR cryptocurrency OR blockchain OR bitcoin OR ethereum OR solana'
 QUERIES = {symbol: f'{name} OR ({symbol[:-4]} AND ({CONTEXT}))'
@@ -43,7 +44,7 @@ def _validate_options(lookback_days, max_requests, cutoff_hour=23):
 
 def fetch_page(params, *, api_key, attempt_number):
     """Fetch one page; return JSON, safe attempt evidence and retry eligibility."""
-    attempt = {'page': params['page'], 'attempt': attempt_number,
+    attempt = {'page': params['page'], 'to': params['to'], 'attempt': attempt_number,
                'requested_at': _utc(utc_now()).isoformat(), 'http_status': None,
                'total_results': None, 'article_count': None, 'error': None}
     data = None
@@ -77,25 +78,45 @@ def fetch_page(params, *, api_key, attempt_number):
     return data, attempt, retryable
 
 
+def _next_window_end(items):
+    """Return a bound just after the oldest article, or None if a time is unusable.
+
+    The extra second re-requests articles tied with the oldest one, because some
+    of them may not have fitted in the current response.
+    """
+    try:
+        oldest = min(_utc(datetime.fromisoformat(item['publishedAt'])) for item in items)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return (oldest + timedelta(seconds=1)).isoformat()
+
+
 def collect_asset(symbol, *, api_key, run_id, started_at, lookback_days=3, max_requests=10):
-    """Return a scan and an optional run-stop reason; availability awaits saving."""
+    """Return a scan and an optional run-stop reason; availability awaits saving.
+
+    Limited plans may refuse results past the first 100, so page 2 is never
+    requested. Results are newest first: when more remain, repeat the search for
+    the older part of the publication interval. Only a scan whose distinct
+    articles match the first reported total is complete.
+    """
     _validate_options(lookback_days, max_requests)
     started_at = _utc(started_at)
     if not isinstance(api_key, str) or not api_key.strip():
         raise ValueError('NEWSAPI_KEY must be nonempty')
     params = {'q': QUERIES[symbol], 'language': 'en', 'searchIn': 'title,description',
-              'sortBy': 'publishedAt', 'pageSize': 100,
+              'sortBy': 'publishedAt', 'pageSize': PAGE_SIZE, 'page': 1,
               'from': (started_at-timedelta(days=lookback_days)).isoformat(),
               'to': started_at.isoformat()}
     articles: list = []
     attempts: list[dict] = []
     total = None
-    page, attempt_number = 1, 1
+    window_end = params['to']
+    attempt_number = 1
     seen_urls: set[str] = set()
     reason = 'request_budget_exhausted'
     stop_run = None
     while len(attempts) < max_requests:
-        data, attempt, retryable = fetch_page(dict(params, page=page), api_key=api_key,
+        data, attempt, retryable = fetch_page(dict(params, to=window_end), api_key=api_key,
                                              attempt_number=attempt_number)
         attempts.append(attempt)
         if attempt['error']:
@@ -110,35 +131,43 @@ def collect_asset(symbol, *, api_key, run_id, started_at, lookback_days=3, max_r
                 continue
             break
         items = data.get('articles')
-        reported_total = data.get('totalResults')
-        if isinstance(items, list):
-            articles.extend(items)
-        if (type(reported_total) is not int or reported_total < 0
-                or not isinstance(items, list) or len(items) > 100
+        window_total = data.get('totalResults')
+        if (type(window_total) is not int or window_total < 0
+                or not isinstance(items, list) or len(items) > PAGE_SIZE
                 or any(not isinstance(item, dict) or not isinstance(item.get('url'), str)
                        for item in items)):
+            if isinstance(items, list):
+                articles.extend(items)
             reason = 'invalid_page'
             break
         if total is None:
-            total = reported_total
-        if data['totalResults'] != total:
-            reason = 'total_results_changed'
-            break
-        urls = [item.get('url') for item in data['articles']]
-        if len(articles) > total:
-            reason = 'result_count_mismatch'
-            break
-        if len(set(urls)) != len(urls) or seen_urls.intersection(urls):
+            total = window_total
+        urls = [item['url'] for item in items]
+        new_items = [item for item in items if item['url'] not in seen_urls]
+        articles.extend(new_items)
+        seen_urls.update(urls)
+        if len(set(urls)) != len(urls):
             reason = 'duplicate_articles'
             break
-        seen_urls.update(urls)
+        if len(items) < min(window_total, PAGE_SIZE):
+            # An article was counted but not returned, so completeness is unprovable.
+            reason = 'short_page' if items else 'premature_empty_page'
+            break
         if len(articles) == total:
             reason = 'complete'
             break
-        if not data['articles']:
-            reason = 'premature_empty_page'
+        if len(articles) > total or window_total <= PAGE_SIZE:
+            # Nothing older remains to request, yet the counts disagree.
+            reason = 'result_count_mismatch'
             break
-        page += 1
+        if not new_items:
+            # Over 100 articles share one second, so the window cannot move back.
+            reason = 'duplicate_articles'
+            break
+        window_end = _next_window_end(items)
+        if window_end is None:
+            reason = 'invalid_page'
+            break
         attempt_number = 1
         reason = 'request_budget_exhausted'
     status = 'success' if reason == 'complete' else ('incomplete' if total is not None or reason == 'invalid_page' else 'failed')
