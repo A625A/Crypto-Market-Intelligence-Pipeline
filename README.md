@@ -28,10 +28,11 @@ This project focuses on the part of market modeling that is easy to get wrong: *
 | Combined daily modeling dataset | Implemented |
 | NewsAPI immutable snapshots | Implemented |
 | FinBERT daily news features | Implemented |
-| Predictive models / walk-forward validation | Next |
+| One-command pipeline run | Implemented |
+| Baseline model with walk-forward validation | Implemented, does not beat a zero forecast |
 | Backtesting / dashboard | Next |
 
-The current repository is intentionally a **data and feature-engineering project first**. Model training, walk-forward evaluation, backtesting, and a dashboard are the next stages rather than claims presented as finished work
+The current repository is intentionally a **data and feature-engineering project first**. A first baseline model exists for comparison only. Better models, backtesting, and a dashboard are the next stages rather than claims presented as finished work
 
 ## Pipeline at a Glance
 
@@ -434,6 +435,17 @@ COINGECKO_API_PLAN=demo
 
 ## Running the Pipelines
 
+### Everything at once
+
+```bash
+python -m src.run_pipeline
+```
+
+This runs extract, clean, features, the combined dataset and the baseline model
+in order. It needs `FRED_API_KEY` and `COINGECKO_API_KEY`, checks both before
+downloading, and stops at the first step that fails. News is not included.
+The sections below run one source at a time.
+
 ### Binance
 
 ```bash
@@ -531,6 +543,17 @@ any imputer or scaler; also keep training labels' next-day dates before the
 validation boundary. Retaining missing features avoids silently discarding
 history when sources have different coverage.
 
+### Baseline model
+
+```bash
+python -m src.models.baseline
+```
+
+A ridge regression predicts next-day returns from the combined dataset and is
+compared with naive forecasts using walk-forward validation. **It does not beat
+predicting zero.** See [the results](docs/baseline_results.md). Forecasts and
+scores are saved in `data/processed/baseline/`.
+
 ## Tests
 
 ```bash
@@ -549,7 +572,9 @@ perturbations, release-date leakage, raw FRED provenance, and Parquet output.
 ├── src/
 │   ├── extractors/
 │   ├── transformers/
-│   └── features/
+│   ├── features/
+│   ├── models/
+│   └── run_pipeline.py
 ├── tests/
 ├── .env.example
 ├── requirements.txt
@@ -567,16 +592,13 @@ FRED requests initial-release observations and release dates within the requeste
 two-year window. If any required series fails, extraction exits with an error
 and leaves the previous raw file unchanged.
 
-Each source is run separately. There is no combined pipeline runner, trained
-model, backtester, or dashboard yet.
+There is no backtester or dashboard yet.
 
 ## Next Steps
 
 The main things I still want to add are:
 
-- Add one orchestration workflow
-- Build the first modeling experiments
-- Add walk-forward validation
+- Improve on the baseline model
 - Add backtesting
 - Build a dashboard
 
