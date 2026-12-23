@@ -19,6 +19,9 @@ def test_coingecko_cleaner_finds_project_data_from_another_directory(tmp_path, m
             "total_volumes": [[1704067200000, 25000000000]],
         }}
     }))
+    binance_path = project / "data/processed/binance_ohlcv_clean.csv"
+    binance_path.parent.mkdir(parents=True)
+    binance_path.write_text("symbol,open_time,close\nBTCUSDT,2023-12-31 00:00:00+00:00,42000\n")
     unrelated = tmp_path / "editor-working-directory"
     unrelated.mkdir()
     monkeypatch.chdir(unrelated)
