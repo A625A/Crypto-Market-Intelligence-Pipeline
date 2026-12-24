@@ -228,6 +228,14 @@ cryptocurrency context. Query text and version are saved. `--output-dir` changes
 the snapshot root; `--cutoff-hour` changes the default 23:00 UTC cutoff and must
 match the feature builder. No scheduler is installed.
 
+**More than 100 results:** the collector never requests page 2, which limited
+NewsAPI plans may refuse. Results arrive newest first, so it repeats the search
+with `to` set one second after the oldest article received, until nothing older
+remains. The one-second overlap keeps articles that share a timestamp; repeats
+are stored once. For example, 250 results normally take three requests. The scan
+is `success` only if every response is full and the distinct article count equals
+the first reported total. The method is the same on every plan.
+
 Publication bounds are fixed at run start: `from = run start - lookback days`,
 `to = run start`. These are search filters, not evidence of when delayed articles
 became available. API restrictions still apply. Do not subtract or add an assumed
@@ -249,6 +257,7 @@ actual timestamps and IDs are generated during the run):
       "searchIn": "title,description",
       "sortBy": "publishedAt",
       "pageSize": 100,
+      "page": 1,
       "from": "2026-10-01T23:00:00+00:00",
       "to": "2026-10-04T23:00:00+00:00"
     },
@@ -260,6 +269,7 @@ actual timestamps and IDs are generated during the run):
     "stop_reason": "complete",
     "attempts": [{
       "page": 1,
+      "to": "2026-10-04T23:00:00+00:00",
       "attempt": 1,
       "requested_at": "2026-10-04T23:00:00+00:00",
       "responded_at": "2026-10-04T23:00:01+00:00",
@@ -274,19 +284,19 @@ actual timestamps and IDs are generated during the run):
 ```
 
 `response` is a constructed combined response, not an untouched individual API
-page. Articles retain the received fields and order, once per received occurrence;
-repeated article observations are left for the cleaner to deduplicate. Attempt
-logs record original page totals/counts; error responses can add a sanitized
+page. Articles retain the received fields and order; repeats caused by window
+overlap are stored once. `totalResults` is the first reported total. Each attempt
+records its own `to` bound, total and article count; error responses can add a sanitized
 `message`. A failed/skipped scan without a valid page has `response.status=error`,
 `totalResults=null`, and an empty article list. Its coverage is never successful.
 
 The collector retries connection failures, timeouts and HTTP 5xx twice (2s, 5s)
 within the request allowance. Other asset errors end that scan and allow the
 next asset to run. HTTP 401/403/429 or shared API-key/quota error codes stop all
-requests and save skipped outcomes for the remaining assets. Provider result
-limits, inconsistent totals, duplicate URLs, excess counts, early empty pages
-and exhausted budgets leave scans incomplete. No automatic interval splitting
-or quota-reset waiting occurs. Pagination checks audit the responses received;
+requests and save skipped outcomes for the remaining assets. Mismatched totals,
+duplicate URLs within a response, exhausted budgets, more than 100 articles in
+one second, and responses with fewer articles than reported (`short_page`) leave
+scans incomplete. No quota-reset waiting occurs. These checks audit the responses received;
 NewsAPI does not provide a frozen search index, and these checks cannot establish
 internet-wide coverage or detect every index change.
 

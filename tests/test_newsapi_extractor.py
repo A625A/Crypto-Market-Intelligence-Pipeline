@@ -1,6 +1,6 @@
 """Collector behavior through fake HTTP and the public collection interfaces."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -61,17 +61,19 @@ def test_single_page_scan_preserves_contract_and_search_parameters(monkeypatch):
     assert calls[0]['timeout'] == 30
 
 
-def test_pagination_combines_pages_and_stops_at_reported_total(monkeypatch):
+def test_windows_are_combined_until_reported_total_is_reached(monkeypatch):
     first = [article(index) for index in range(100)]
     calls = install_http(monkeypatch, [
         Response({'status': 'ok', 'totalResults': 101, 'articles': first}),
-        Response({'status': 'ok', 'totalResults': 101, 'articles': [article(100)]})])
+        Response({'status': 'ok', 'totalResults': 2, 'articles': [article(99), article(100)]})])
     scan, _ = newsapi.collect_asset('BTCUSDT', api_key='test-secret',
                                     run_id='test-run', started_at=NOW)
     assert scan['status'] == 'success'
     assert len(scan['response']['articles']) == 101
-    assert [call['params']['page'] for call in calls] == [1, 2]
-    assert [row['article_count'] for row in scan['attempts']] == [100, 1]
+    assert [call['params']['page'] for call in calls] == [1, 1]
+    # One second of overlap keeps articles tied with the oldest one received.
+    assert calls[1]['params']['to'] == '2026-10-02T12:00:01+00:00'
+    assert [row['article_count'] for row in scan['attempts']] == [100, 2]
 
 
 def test_truncated_scan_is_incomplete_when_budget_is_exhausted(monkeypatch):
@@ -114,34 +116,132 @@ def test_rate_limit_stops_without_retry_and_redacts_provider_errors(monkeypatch)
     assert 'test-secret' not in str(scan)
 
 
-def test_changed_totals_and_repeated_articles_cannot_prove_complete_scan(monkeypatch):
-    calls = install_http(monkeypatch, [
-        Response({'status': 'ok', 'totalResults': 101, 'articles': [article(i) for i in range(100)]}),
-        Response({'status': 'ok', 'totalResults': 100, 'articles': [article(0)]})])
+class LimitedNewsApi:
+    """Fake NewsAPI that honours the time bounds but never serves a second page."""
+
+    def __init__(self, articles, withheld=()):
+        self.articles = sorted(articles, key=lambda item: item['publishedAt'], reverse=True)
+        self.withheld = set(withheld)  # Counted in totalResults but never returned.
+        self.calls = []
+
+    def get(self, url, **kwargs):
+        params = kwargs['params']
+        self.calls.append(params)
+        if params['page'] > 1:
+            return Response({'status': 'error', 'code': 'maximumResultsReached'}, 426)
+        start, end = (datetime.fromisoformat(params[key]) for key in ('from', 'to'))
+        matches = [item for item in self.articles
+                   if start <= datetime.fromisoformat(item['publishedAt']) <= end]
+        page = [item for item in matches[:100] if item['url'] not in self.withheld]
+        return Response({'status': 'ok', 'totalResults': len(matches), 'articles': page})
+
+
+def published(index, minutes):
+    moment = NOW - timedelta(minutes=minutes)
+    return dict(article(index), publishedAt=moment.strftime('%Y-%m-%dT%H:%M:%SZ'))
+
+
+def scan_limited_api(monkeypatch, api, **options):
+    monkeypatch.setattr(newsapi.requests, 'get', api.get)
+    monkeypatch.setattr(newsapi, 'utc_now', lambda: NOW)
+    return newsapi.collect_asset('BTCUSDT', api_key='test-secret', run_id='test-run',
+                                 started_at=NOW, **options)
+
+
+def test_more_than_100_results_are_collected_without_a_second_page(monkeypatch):
+    # Pairs share a timestamp, so window boundaries fall between tied articles.
+    items = [published(index, 10 + index // 2) for index in range(250)]
+    api = LimitedNewsApi(items)
+    scan, stop = scan_limited_api(monkeypatch, api)
+    assert stop is None
+    assert (scan['status'], scan['stop_reason']) == ('success', 'complete')
+    urls = [item['url'] for item in scan['response']['articles']]
+    assert len(urls) == 250
+    assert set(urls) == {item['url'] for item in items}
+    assert scan['response']['totalResults'] == 250
+    assert [call['page'] for call in api.calls] == [1, 1, 1]
+    assert [row['to'] for row in scan['attempts']] == [call['to'] for call in api.calls]
+    assert scan['search_parameters']['to'] == NOW.isoformat()
+
+
+@pytest.mark.parametrize('count,received', [(80, 79), (150, 99)])
+def test_withheld_article_keeps_scan_incomplete(monkeypatch, count, received):
+    # Real responses have contained 99 articles for a full 100-result page.
+    items = [published(index, 10 + index) for index in range(count)]
+    api = LimitedNewsApi(items, withheld=[items[5]['url']])
+    scan, _ = scan_limited_api(monkeypatch, api)
+    assert (scan['status'], scan['stop_reason']) == ('incomplete', 'short_page')
+    assert scan['response']['totalResults'] == count
+    assert len(scan['response']['articles']) == received
+
+
+def test_over_100_articles_in_one_second_cannot_be_reported_complete(monkeypatch):
+    api = LimitedNewsApi([published(index, 10) for index in range(130)])
+    scan, _ = scan_limited_api(monkeypatch, api)
+    assert (scan['status'], scan['stop_reason']) == ('incomplete', 'duplicate_articles')
+    assert len(scan['response']['articles']) == 100
+    assert len(api.calls) == 2  # No progress, so stop instead of draining the quota.
+
+
+def test_window_splitting_respects_request_budget(monkeypatch):
+    api = LimitedNewsApi([published(index, 10 + index) for index in range(250)])
+    scan, _ = scan_limited_api(monkeypatch, api, max_requests=2)
+    assert (scan['status'], scan['stop_reason']) == ('incomplete', 'request_budget_exhausted')
+    assert len(api.calls) == 2
+
+
+@pytest.mark.parametrize('timestamp', [None, 'yesterday', '2026-10-02T12:00:00'])
+def test_unusable_publication_time_cannot_define_next_window(monkeypatch, timestamp):
+    items = [article(index) for index in range(99)] + [dict(article(99), publishedAt=timestamp)]
+    calls = install_http(monkeypatch, [Response({'status': 'ok', 'totalResults': 101,
+                                                'articles': items})])
     scan, _ = newsapi.collect_asset('BTCUSDT', api_key='test-secret',
                                     run_id='test-run', started_at=NOW)
-    assert scan['status'] == 'incomplete'
-    assert scan['stop_reason'] == 'total_results_changed'
-    assert scan['response']['totalResults'] == 101
+    assert (scan['status'], scan['stop_reason']) == ('incomplete', 'invalid_page')
+    assert len(scan['response']['articles']) == 100
+    assert len(calls) == 1
+
+
+def test_article_removed_between_requests_cannot_prove_complete_scan(monkeypatch):
+    calls = install_http(monkeypatch, [
+        Response({'status': 'ok', 'totalResults': 102, 'articles': [article(i) for i in range(100)]}),
+        Response({'status': 'ok', 'totalResults': 2, 'articles': [article(99), article(100)]})])
+    scan, _ = newsapi.collect_asset('BTCUSDT', api_key='test-secret',
+                                    run_id='test-run', started_at=NOW)
+    assert (scan['status'], scan['stop_reason']) == ('incomplete', 'result_count_mismatch')
+    assert scan['response']['totalResults'] == 102
     assert len(scan['response']['articles']) == 101  # Preserve the received evidence.
     assert len(calls) == 2
 
 
-@pytest.mark.parametrize('second,total,reason', [
-    ([article(0)], 101, 'duplicate_articles'),
-    ([], 101, 'premature_empty_page'),
-    ([article(100), article(101)], 101, 'result_count_mismatch'),
+@pytest.mark.parametrize('second,second_total,reason,kept', [
+    ([article(0)], 1, 'result_count_mismatch', 100),
+    ([article(0), article(0)], 2, 'duplicate_articles', 100),
+    ([], 1, 'premature_empty_page', 100),
+    ([article(100), article(101)], 2, 'result_count_mismatch', 102),
 ])
-def test_pagination_anomalies_preserve_partial_data(monkeypatch, second, total, reason):
+def test_later_window_anomalies_preserve_partial_data(monkeypatch, second, second_total, reason, kept):
     calls = install_http(monkeypatch, [
-        Response({'status': 'ok', 'totalResults': total, 'articles': [article(i) for i in range(100)]}),
-        Response({'status': 'ok', 'totalResults': total, 'articles': second})])
+        Response({'status': 'ok', 'totalResults': 101, 'articles': [article(i) for i in range(100)]}),
+        Response({'status': 'ok', 'totalResults': second_total, 'articles': second})])
     scan, _ = newsapi.collect_asset('BTCUSDT', api_key='test-secret',
                                     run_id='test-run', started_at=NOW)
     assert scan['status'] == 'incomplete'
     assert scan['stop_reason'] == reason
-    assert len(scan['response']['articles']) == 100 + len(second)
+    assert len(scan['response']['articles']) == kept
     assert len(calls) == 2
+
+
+def test_new_article_cannot_mask_a_withheld_one(monkeypatch):
+    # 99 received of 100, then one extra: the distinct count still reaches 101.
+    calls = install_http(monkeypatch, [
+        Response({'status': 'ok', 'totalResults': 101, 'articles': [article(i) for i in range(99)]}),
+        Response({'status': 'ok', 'totalResults': 3,
+                  'articles': [article(98), article(100), article(101)]})])
+    scan, _ = newsapi.collect_asset('BTCUSDT', api_key='test-secret',
+                                    run_id='test-run', started_at=NOW)
+    assert (scan['status'], scan['stop_reason']) == ('incomplete', 'short_page')
+    assert len(calls) == 1  # The scan is already unprovable; do not spend more quota.
 
 
 @pytest.mark.parametrize('body', [
@@ -270,7 +370,7 @@ def test_collector_snapshots_flow_through_cleaner_and_daily_features(monkeypatch
 
 @pytest.mark.parametrize('failure', [Response({'status': 'error', 'code': 'maximumResultsReached'}, 400),
                                    Response({'status': 'error'}, 503)])
-def test_later_page_failure_preserves_first_page_and_stays_incomplete(monkeypatch, failure):
+def test_later_window_failure_preserves_first_window_and_stays_incomplete(monkeypatch, failure):
     replies = [Response({'status': 'ok', 'totalResults': 101,
                          'articles': [article(i) for i in range(100)]}), failure, failure, failure]
     calls = install_http(monkeypatch, replies)
