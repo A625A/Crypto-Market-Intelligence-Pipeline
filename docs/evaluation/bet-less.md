@@ -30,7 +30,7 @@ forecast to follow, so the bet always wins when the price rises. No real money.
   of the time.
 - **The worst day is mostly one day.** On 2026-02-05 all three coins fell 14% to
   15%, and all three were labeled high. Without that day the worst day would be
-  -26.19 with the same bet and -21.96 with half on high days.
+  -26.20 with the same bet and -21.96 with half on high days.
 - **The total says little.** Every version lost money because prices fell. Wrong
   dates ended with at least as much money 34% of the time. In a rising market,
   betting less would also cost gains.
