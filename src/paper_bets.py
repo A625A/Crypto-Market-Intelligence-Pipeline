@@ -27,9 +27,14 @@ def compare_bets(prices: pd.DataFrame) -> pd.DataFrame:
 
     `prices` is the table from market.load_market(). Held-out days are dropped.
     """
-    days = _labeled_days(prices[prices["open_time"] < HOLDOUT_START])
+    days = daily_guesses(prices[prices["open_time"] < HOLDOUT_START])
     if days.empty:
         raise ValueError("Need a full year of prices before the first bet.")
+    return score_bets(days)
+
+
+def score_bets(days: pd.DataFrame) -> pd.DataFrame:
+    """Compare the ways of betting on rows from daily_guesses()."""
     half_on_high = days["label"].map({"low": BET, "mid": BET, "high": BET / 2})
     return pd.DataFrame({
         "Same bet": _result(days, BET),
@@ -38,14 +43,20 @@ def compare_bets(prices: pd.DataFrame) -> pd.DataFrame:
     }).T
 
 
-def _labeled_days(prices):
-    """Each coin's move on a day, with the label we would have had the evening before."""
+def daily_guesses(prices: pd.DataFrame) -> pd.DataFrame:
+    """Each coin's move on a day, beside what we would have guessed the evening before."""
     rows = []
     for symbol, coin in prices.groupby("symbol"):
         for i in range(YEAR, len(coin)):
-            label = predict_move_size(coin.iloc[:i], symbol).label
-            rows.append((coin["open_time"].iloc[i], label, coin["return_1d"].iloc[i]))
-    return pd.DataFrame(rows, columns=["day", "label", "move"])
+            guess = predict_move_size(coin.iloc[:i], symbol)
+            rows.append({
+                "day": coin["open_time"].iloc[i],
+                "label": guess.label,
+                "size": guess.size,
+                "size_before": abs(coin["return_1d"].iloc[i - 1]),
+                "move": coin["return_1d"].iloc[i],
+            })
+    return pd.DataFrame(rows, columns=["day", "label", "size", "size_before", "move"])
 
 
 def _result(days, bet):
