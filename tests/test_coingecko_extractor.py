@@ -1,3 +1,5 @@
+import json
+
 import pytest
 import requests
 
@@ -159,3 +161,34 @@ def test_fetch_coingecko_market_chart_accepts_plan_specific_pro_key(
         "https://pro-api.coingecko.com/api/v3/coins/bitcoin/market_chart"
     )
     assert captured["headers"] == {"x-cg-pro-api-key": "pro-key"}
+
+
+def test_save_market_charts_saves_every_coin(monkeypatch, tmp_path):
+    monkeypatch.setattr(coingecko, "fetch_coingecko_market_chart", lambda coin_id: {"id": coin_id})
+    monkeypatch.setattr(coingecko.time, "sleep", lambda _: None)
+    path = tmp_path / "raw/coingecko.json"
+
+    coingecko.save_market_charts(path)
+
+    assert json.loads(path.read_text()) == {
+        "BTCUSDT": {"coingecko_id": "bitcoin", "data": {"id": "bitcoin"}},
+        "ETHUSDT": {"coingecko_id": "ethereum", "data": {"id": "ethereum"}},
+        "SOLUSDT": {"coingecko_id": "solana", "data": {"id": "solana"}},
+    }
+
+
+def test_one_failed_coin_keeps_the_previous_file(monkeypatch, tmp_path):
+    def fetch(coin_id):
+        if coin_id == "ethereum":
+            raise RuntimeError("CoinGecko rate limit hit.")
+        return {"id": coin_id}
+
+    monkeypatch.setattr(coingecko, "fetch_coingecko_market_chart", fetch)
+    monkeypatch.setattr(coingecko.time, "sleep", lambda _: None)
+    path = tmp_path / "coingecko.json"
+    path.write_text("previous complete download")
+
+    with pytest.raises(RuntimeError, match="rate limit"):
+        coingecko.save_market_charts(path)
+
+    assert path.read_text() == "previous complete download"
