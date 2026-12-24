@@ -25,7 +25,7 @@ READING_GUIDE = """<details class="more"><summary>How to read this page</summary
 <dt>Give or take</dt><dd>How far off the model was on average, tested on 90 past days. Bigger misses are normal.</dd>
 <dt>Chance up or down</dt><dd>What the model leans toward. Near 50% is close to a coin flip. Down includes no change.</dd>
 <dt>Low, mid or high move</dt><dd>How far the price may go, up or down, compared with that coin’s own past year.
-High means more risk.</dd></dl></details>
+High means more risk, so bet less, on paper only.</dd></dl></details>
 <p class="note">Closing prices from Binance, in USDT. Times are in Guatemala. This is research, not trading advice.</p>"""
 
 

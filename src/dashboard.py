@@ -171,7 +171,7 @@ def _coin_row(series, forecast, typical_miss, move):
         {labels}{_hover(tips)}</div>"""
     expected_move = f"{move.label.capitalize()} move, ±{move.size:.1%}"
     if move.label == "high":
-        expected_move += ", bet less"
+        expected_move += ", bet&nbsp;less"  # Keeps the advice on one line on a phone.
     if forecast is None:
         return row + f'<div class="zone"></div><div class="read">Not forecast yet<br>{expected_move}</div>'
 
