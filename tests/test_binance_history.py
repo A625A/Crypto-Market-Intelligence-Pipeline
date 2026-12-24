@@ -11,8 +11,8 @@ DAY = 86_400_000
 START = 1_502_928_000_000  # 2017-08-17
 
 
-def month_file(days):
-    rows = [f"{START + d * DAY},1.0,3.0,0.5,2.0,10.0,{START + (d + 1) * DAY - 1},20.0,5,4.0,8.0,0" for d in days]
+def month_file(days, unit=1):
+    rows = [f"{(START + d * DAY) * unit},1.0,3.0,0.5,2.0,10.0,{(START + (d + 1) * DAY) * unit - 1},20.0,5,4.0,8.0,0" for d in days]
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("month.csv", "\n".join(rows) + "\n")
@@ -30,6 +30,13 @@ def test_a_month_becomes_daily_candles(monkeypatch):
     candles = history.fetch_month("BTCUSDT", "2017-08")
     assert list(candles["open_time"]) == list(pd.date_range("2017-08-17", periods=2, tz="UTC"))
     assert list(candles["close"]) == [2.0, 2.0]
+
+
+def test_microseconds_give_the_same_candles(monkeypatch):
+    serve(monkeypatch, month_file([0, 1]))
+    expected = history.fetch_month("BTCUSDT", "2017-08")
+    serve(monkeypatch, month_file([0, 1], unit=1000))
+    pd.testing.assert_frame_equal(history.fetch_month("BTCUSDT", "2017-08"), expected)
 
 
 def test_a_damaged_file_is_refused(monkeypatch):

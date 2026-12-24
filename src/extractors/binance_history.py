@@ -25,8 +25,7 @@ HISTORY_PATH = Path(__file__).resolve().parents[2] / "data/processed/binance_his
 URL = ("https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/spot/monthly/"
        "klines/{symbol}/1d/{symbol}-1d-{month}.zip")
 FIRST_MONTHS = {"BTCUSDT": "2017-08", "ETHUSDT": "2017-08", "SOLUSDT": "2020-08"}
-# Later months are in the project's own snapshots.
-LAST_MONTH = "2024-12"
+LAST_MONTH = "2026-11"
 
 
 def fetch_month(symbol, month) -> pd.DataFrame:
@@ -36,8 +35,12 @@ def fetch_month(symbol, month) -> pd.DataFrame:
     if sha256(content).hexdigest() != _download(url + ".CHECKSUM").decode().split()[0]:
         raise ValueError(f"{symbol} {month}: file does not match Binance's checksum.")
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        rows = archive.read(archive.namelist()[0]).decode().split()
-    return parse_klines([json.loads(f"[{row}]") for row in rows], symbol)
+        lines = archive.read(archive.namelist()[0]).decode().split()
+    rows = [json.loads(f"[{line}]") for line in lines]
+    if rows[0][0] > 10**14:  # From 2025 on, the archive counts in microseconds.
+        for row in rows:
+            row[0], row[6] = row[0] // 1000, row[6] // 1000
+    return parse_klines(rows, symbol)
 
 
 def collect_history(path=HISTORY_PATH) -> pd.DataFrame:
