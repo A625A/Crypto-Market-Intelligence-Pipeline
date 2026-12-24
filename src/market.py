@@ -148,6 +148,11 @@ def load_market(root=ROOT, snapshot_id=None):
     return meta, pd.read_parquet(folder / "gold.parquet")
 
 
+def load_candles(meta, root=ROOT):
+    """The full daily candles behind a snapshot that load_market has just verified."""
+    return pd.read_parquet(root / "snapshots" / meta["snapshot_id"] / "silver.parquet")
+
+
 def replay(snapshot_id, root=ROOT):
     """Recompute predictors from preserved bytes using only the original cutoff."""
     meta, _ = load_market(root, snapshot_id)
