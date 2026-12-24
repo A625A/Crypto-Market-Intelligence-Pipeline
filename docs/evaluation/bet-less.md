@@ -39,6 +39,8 @@ Fees are left out. At 0.1% per trade, the 42 changes of bet size would add about
 
 ## Rule for the final test
 
+The result is in [final-exam.md](final-exam.md): a weak pass, close to a tie.
+
 Written before looking at any held-out day: "half on high days" passes if its
 typical daily swing is smaller than the smaller bet's. The half and the 7 days
 stay as they are.
