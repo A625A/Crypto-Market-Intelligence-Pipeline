@@ -1,7 +1,4 @@
-/* Each color has one meaning. Green and red: price rose or fell. Blue and orange: the call was
-   right or wrong. Yellow: it has not happened yet. The four drawing pairs repeat in src/dashboard.py. */
-:root {--ink:#14213d; --soft:#566178; --grey:#8c96a8; --line:#dde1e9;
-  --up:#006b40; --down:#b3261e; --right:#2a78d6; --wrong:#eb6834; --open:#ffdf7e}
+/* The colors, such as var(--up), come from COLORS in src/dashboard.py. */
 
 .stMainBlockContainer {max-width:1120px; padding:1.75rem 2rem 4rem}
 header[data-testid="stHeader"] {background:transparent; height:0}

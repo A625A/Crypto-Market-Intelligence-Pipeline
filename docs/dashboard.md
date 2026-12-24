@@ -34,8 +34,23 @@ payoff of a daily forecast is finding out if it was right.
 
 **Where things live.** `src/dashboard.py` turns saved data into words and HTML.
 It reads no files and knows nothing about Streamlit, so tests call it directly.
-`app.py` handles buttons and page order. `dashboard.css` holds the look. The
-drawing colors are repeated in Python because images cannot read page styles.
+`app.py` handles buttons and page order. `dashboard.css` holds the look. Every
+color is written once, in `COLORS` in `src/dashboard.py`, and handed to the
+stylesheet, because the drawings are images and cannot read page styles.
+
+**Complexity review, 24 December.** The question was whether a small change stays
+small. These did not, so they changed. The page itself is identical.
+
+| Was hard | Now |
+|---|---|
+| A new color meant editing two files that had to agree | One list, `COLORS` |
+| Eight places worked out a forecast's day from its target time | They read the `cutoff` the ledger already saves |
+| Two functions of about 50 lines each mixed prices, positions and words | Each step has a name and can be read alone |
+| Test scores were picked by their position in a list | Picked by name, so reordering them cannot swap results |
+| The coin buttons were written out twice | One `coin_picker` |
+
+The files did not get shorter (590 lines, from 554). `src/dashboard.py` stays one file:
+splitting it would add imports between parts that change together.
 
 The font is Familjen Grotesk (SIL Open Font License), stored in `static/` so
 the app works offline.

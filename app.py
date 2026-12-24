@@ -37,6 +37,13 @@ def heading(title, lede=""):
     st.html(f'<h2 class="headline">{title}</h2>' + (f'<p class="lede">{lede}</p>' if lede else ""))
 
 
+def coin_picker(label, place=st):
+    """Buttons for all coins or one. Returns "All" or a symbol."""
+    return place.segmented_control(label, ["All", *market.SYMBOLS], default="All", required=True,
+                                   format_func=lambda s: "All coins" if s == "All" else ui.name(s),
+                                   label_visibility="collapsed")
+
+
 def run(action):
     work, message = ACTIONS[action]
     try:
@@ -106,14 +113,12 @@ def record_view(history):
         return
     title = st.empty()
     filters = st.container(horizontal=True)
-    symbol = filters.segmented_control("Coin", ["All", *market.SYMBOLS], default="All", required=True,
-                                    format_func=lambda s: "All coins" if s == "All" else ui.name(s),
-                                    label_visibility="collapsed")
+    symbol = coin_picker("Coin", filters)
     span = filters.segmented_control("Period", ["30 days", "90 days", "All time"], default="90 days",
                                    required=True, label_visibility="collapsed")
     shown = history if symbol == "All" else history[history.symbol == symbol]
     if span != "All time":
-        shown = shown[shown.target_at > history.target_at.max() - pd.Timedelta(span)]
+        shown = shown[shown.cutoff > history.cutoff.max() - pd.Timedelta(span)]
     scored = shown[shown.status == "Evaluated"]
     with title.container():
         if scored.empty:
@@ -141,36 +146,28 @@ def scores_table(scores):
         more="All scores"))
 
 
-def check_view(meta, frame, history):
-    report = ledger.latest_report()
-    if report:
-        title = st.empty()
-        symbol = st.segmented_control("Tested on", ["All", *market.SYMBOLS], default="All", required=True,
-                                      format_func=lambda s: "All coins" if s == "All" else ui.name(s),
-                                      label_visibility="collapsed")
-        scores = report["metrics"] if symbol == "All" else report["by_symbol"][symbol]
-        summary = ui.replay_scores(scores)
-        with title.container():
-            heading(ui.verdict(summary), "The model was tested on 90 past days it had not seen. "
-                    "That is a short test, so a small gap can be luck.")
-        st.html(ui.versus(summary))
-        scores_table(scores)
+def replay_section(report, history):
+    title = st.empty()
+    symbol = coin_picker("Tested on")
+    scores = report["metrics"] if symbol == "All" else report["by_symbol"][symbol]
+    summary = ui.replay_scores(scores)
+    with title.container():
+        heading(ui.verdict(summary), "The model was tested on 90 past days it had not seen. "
+                "That is a short test, so a small gap can be luck.")
+    st.html(ui.versus(summary))
+    scores_table(scores)
 
-        evaluated = history[history.status == "Evaluated"]
-        if symbol != "All":
-            evaluated = evaluated[evaluated.symbol == symbol]
-        st.html('<h3 class="section">Forecasts saved before the close</h3>')
-        if evaluated.empty:
-            st.html('<p class="lede tight">None scored yet. This is the fairer test, because nobody knew the answer.</p>')
-        else:
-            live = ui.live_scores(evaluated)
-            st.html(f'<p class="lede tight">{ui.verdict(live)} {len(evaluated)} scored so far.</p>' + ui.versus(live))
-            scores_table(ledger.prospective_scores(evaluated))
-    else:
-        heading("Nothing to check yet.", "Make a forecast and its test on past prices will show up here.")
-    if not meta:
+    evaluated = history[(history.status == "Evaluated") & ((symbol == "All") | (history.symbol == symbol))]
+    st.html('<h3 class="section">Forecasts saved before the close</h3>')
+    if evaluated.empty:
+        st.html('<p class="lede tight">None scored yet. This is the fairer test, because nobody knew the answer.</p>')
         return
+    live = ui.live_scores(evaluated)
+    st.html(f'<p class="lede tight">{ui.verdict(live)} {len(evaluated)} scored so far.</p>' + ui.versus(live))
+    scores_table(ledger.prospective_scores(evaluated))
 
+
+def price_section(meta, frame):
     st.html('<h3 class="section">Price data</h3>')
     refreshed = pd.Timestamp(meta["refreshed_at"])
     st.html(f'<p class="lede tight">Downloaded {ui.short_day(refreshed.tz_convert(ui.LOCAL))} at {ui.clock(refreshed)}. '
@@ -179,20 +176,35 @@ def check_view(meta, frame, history):
     rows = [[ui.name(s), f"{c['min']:%d %b %Y}", f"{c['max']:%d %b %Y}", c["count"]]
             for s, c in coverage.iterrows()]
     st.html(ui.table(["Coin", "First day used", "Latest close", "Days"], rows))
+
+
+def training_details(report, latest):
+    with st.expander("How the model was trained and tested"):
+        st.write(f"{latest.model} v{latest.version}, trained on {report['training_count']:,} rows from "
+                 f"{report['training_start']} to {report['training_end']} with scikit-learn "
+                 f"{report['sklearn_version']}. Snapshot {latest.snapshot_id}. Inputs {latest.features}")
+        st.dataframe(report["folds"], hide_index=True)
+
+
+def check_view(meta, frame, history):
+    report = ledger.latest_report()
     if report:
-        with st.expander("How the model was trained and tested"):
-            latest = history.iloc[0]
-            st.write(f"{latest.model} v{latest.version}, trained on {report['training_count']:,} rows from "
-                     f"{report['training_start']} to {report['training_end']} with scikit-learn "
-                     f"{report['sklearn_version']}. Snapshot {latest.snapshot_id}. Inputs {latest.features}")
-            st.dataframe(report["folds"], hide_index=True)
+        replay_section(report, history)
+    else:
+        heading("Nothing to check yet.", "Make a forecast and its test on past prices will show up here.")
+    if not meta:
+        return
+    price_section(meta, frame)
+    if report:
+        training_details(report, history.iloc[0])
     if st.button("Get prices again"):
         run("refresh")
 
 
 def main():
     st.set_page_config(page_title="Daily close", layout="wide")
-    st.html(Path(__file__).with_name("dashboard.css"))
+    styles = Path(__file__).with_name("dashboard.css").read_text()
+    st.html(f"<style>{ui.color_css()}\n{styles}</style>")
     st.html('<h1 class="brand">Daily close<span>Crypto Market Intelligence</span></h1>')
     meta = frame = None
     try:

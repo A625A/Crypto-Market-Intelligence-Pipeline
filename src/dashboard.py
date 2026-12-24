@@ -16,11 +16,13 @@ from src.market import DAY, SYMBOLS
 from src.move_size import predict_move_size
 
 LOCAL = ZoneInfo("America/Guatemala")
-# Each color has one meaning. Same values as dashboard.css.
-INK, AXIS = "#14213d", "#8c96a8"
-UP, DOWN = "#006b40", "#b3261e"
-RIGHT, WRONG = "#2a78d6", "#eb6834"  # Blue and orange stay apart for color-blind readers.
-OPEN, CONE = "#ffdf7e", "#f2b632"
+# Every color and what it means. dashboard.css reads the same names through color_css().
+COLORS = {
+    "ink": "#14213d", "soft": "#566178", "grey": "#8c96a8", "line": "#dde1e9",
+    "up": "#006b40", "down": "#b3261e",      # The price rose or fell.
+    "right": "#2a78d6", "wrong": "#eb6834",  # The call was. Blue and orange suit color-blind readers.
+    "open": "#ffdf7e", "cone": "#f2b632",    # Has not happened yet, and how far off it may be.
+}
 NAMES = {"BTCUSDT": "Bitcoin", "ETHUSDT": "Ethereum", "SOLUSDT": "Solana"}
 
 
@@ -34,6 +36,11 @@ class Mark(NamedTuple):
     """A table cell with a color: "right", "wrong" or "open"."""
     css: str
     text: str
+
+
+def color_css():
+    """The colors as CSS variables, so `up` here is `var(--up)` in the stylesheet."""
+    return ":root {" + "; ".join(f"--{name}:{value}" for name, value in COLORS.items()) + "}"
 
 
 # Words
@@ -76,6 +83,11 @@ def duration(delta):
     return f"{hours}h {minutes}m" if hours else f"{minutes} min" if minutes else "under a minute"
 
 
+def move_size(move):
+    advice = ", bet&nbsp;less" if move.label == "high" else ""  # Stays on one line on a phone.
+    return f"{move.label.capitalize()} move, ±{move.size:.1%}{advice}"
+
+
 def _listed(words):
     return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
 
@@ -101,10 +113,11 @@ def last_result(history):
     scored = history[history.status == "Evaluated"]
     if scored.empty:
         return ""
-    newest = scored[scored.target_at == scored.target_at.max()].set_index("symbol").correct
+    latest = scored.cutoff.max()
+    newest = scored[scored.cutoff == latest].set_index("symbol").correct
     parts = [f"{word} on {_listed([name(s) for s in SYMBOLS if newest.get(s) == correct])}"
              for word, correct in [("right", 1), ("wrong", 0)] if (newest == correct).any()]
-    return f"Last result, {day(scored.target_at.max() - DAY)}: {' and '.join(parts)}."
+    return f"Last result, {day(latest)}: {' and '.join(parts)}."
 
 
 # What to do now
@@ -141,52 +154,61 @@ def _hover(tips):
     return '<div class="days">' + "".join(f'<i data-tip="{escape(t)}"></i>' for t in tips) + "</div>"
 
 
-def _coin_row(series, forecast, typical_miss, move):
-    closes = series.close.tolist()
-    last = closes[-1]
-    shown = closes[:]
-    if forecast is not None:
-        miss = typical_miss * forecast.reference_close
-        shown += [forecast.predicted_close - miss, forecast.predicted_close + miss]
-    low, high = min(shown), max(shown)
+def _scale(values):
+    """Return a function from a price to its height in the drawing, where 0 is the top."""
+    low, high = min(values), max(values)
     margin = (high - low) * 0.25 or 1  # Room for the highest and lowest labels.
+    return lambda value: 100 * (high + margin - value) / (high - low + 2 * margin)
 
-    def y(value):
-        return 100 * (high + margin - value) / (high - low + 2 * margin)
+
+def _price_line(series, y):
+    """The coin's name and last close, then its closes as a line with the extremes labeled."""
+    closes = series.close.tolist()
+    change = closes[-1] / closes[0] - 1
 
     def x(i):
         return 100 * i / max(len(closes) - 1, 1)
 
     points = " ".join(f"{x(i):.2f},{y(v):.2f}" for i, v in enumerate(closes))
+    color = COLORS["up" if change > 0 else "down"]
+    line = f'<polyline points="{points}" stroke="{color}" stroke-width="2" stroke-linejoin="round"/>'
     labels = "".join(
         f'<span class="peak {kind}" style="left:clamp(28px,{x(closes.index(v)):.1f}%,calc(100% - 28px));top:{y(v):.1f}%">'
         f"{price(v)}</span>" for kind, v in [("high", max(closes)), ("low", min(closes))])
-    change = last / closes[0] - 1
-    line = f'<polyline points="{points}" stroke="{UP if change > 0 else DOWN}" stroke-width="2" stroke-linejoin="round"/>'
     tips = [f"{short_day(t)}   {price(v)}" for t, v in zip(series.open_time, closes)]
-    row = f"""<div class="coin"><b>{escape(name(series.symbol.iloc[0]))}</b>
-        <span class="last">{price(last)}</span>
+    return f"""<div class="coin"><b>{escape(name(series.symbol.iloc[0]))}</b>
+        <span class="last">{price(closes[-1])}</span>
         {direction(change > 0, f"{percent(change)} in {len(closes)}d")}</div>
         <div class="plot">{_drawing(line)}
         {labels}{_hover(tips)}</div>"""
-    expected_move = f"{move.label.capitalize()} move, ±{move.size:.1%}"
-    if move.label == "high":
-        expected_move += ", bet&nbsp;less"  # Keeps the advice on one line on a phone.
-    if forecast is None:
-        return row + f'<div class="zone"></div><div class="read">Not forecast yet<br>{expected_move}</div>'
 
+
+def _forecast_cone(last, forecast, miss, y):
+    """From the last close to the forecast, widening by the typical miss, then the same in words."""
     f = forecast
     up = f.direction == "Up"
     chance = f.probability_up if up else 1 - f.probability_up
     conflict = "<br>Its price model disagrees" if up != (f.expected_return > 0) else ""
     start, end = y(last), y(f.predicted_close)
-    cone = (f'<polygon fill="{CONE}" points="0,{start:.2f} 88,{y(f.predicted_close + miss):.2f} '
+    cone = (f'<polygon fill="{COLORS["cone"]}" points="0,{start:.2f} 88,{y(f.predicted_close + miss):.2f} '
             f'88,{y(f.predicted_close - miss):.2f}"/>'
-            f'<line x1="0" y1="{start:.2f}" x2="88" y2="{end:.2f}" stroke="{INK}" stroke-width="2"/>')
-    return row + f"""<div class="zone">{_drawing(cone)}
+            f'<line x1="0" y1="{start:.2f}" x2="88" y2="{end:.2f}" stroke="{COLORS["ink"]}" stroke-width="2"/>')
+    return f"""<div class="zone">{_drawing(cone)}
         <span class="dot" style="left:88%;top:{end:.2f}%"></span></div>
         <div class="read"><b>{price(f.predicted_close)}</b>give or take {price(miss, like=f.predicted_close)}<br>
-        {direction(up, f"{chance:.0%} chance {'up' if up else 'down'}")}{conflict}<br>{expected_move}</div>"""
+        {direction(up, f"{chance:.0%} chance {'up' if up else 'down'}")}{conflict}<br>"""
+
+
+def _coin_row(series, forecast, typical_miss, move):
+    closes = series.close.tolist()
+    if forecast is None:
+        ahead = '<div class="zone"></div><div class="read">Not forecast yet<br>'
+        y = _scale(closes)
+    else:
+        miss = typical_miss * forecast.reference_close
+        y = _scale([*closes, forecast.predicted_close - miss, forecast.predicted_close + miss])
+        ahead = _forecast_cone(closes[-1], forecast, miss, y)
+    return f"{_price_line(series, y)}{ahead}{move_size(move)}</div>"
 
 
 def forecast_board(frame, batch, typical_miss, days):
@@ -228,37 +250,38 @@ def forecast_table(batch):
 
 # Track record
 
+def _day_bar(row, date, left, scale):
+    """One day's bar and its hover text. `left` places the bar and `scale` turns a move into height."""
+    if row is None:
+        return "", f"{short_day(date)}   no forecast"
+    said = "up" if row.direction == "Up" else "down"
+    if row.status == "Pending":
+        return f'<rect fill="{COLORS["open"]}" {left} y="0" height="100"/>', f"{short_day(date)}   said {said}, waiting"
+    height = max(abs(row.actual_return) * scale, 1)
+    top = 50 - height if row.actual_return > 0 else 50
+    color = COLORS["right" if row.correct else "wrong"]
+    return (f'<rect fill="{color}" {left} y="{top:.2f}" height="{height:.2f}"/>',
+            f"{short_day(date)}   said {said}, moved {percent(row.actual_return)}")
+
+
 def track_record(history):
     """One bar per day. Its height is the real move, its color says if the call was right."""
-    days = pd.date_range(history.target_at.min() - DAY, history.target_at.max() - DAY)
+    days = pd.date_range(history.cutoff.min(), history.cutoff.max())
     largest = history.actual_return.abs().max()
     scale = 46 / largest if largest > 0 else 0
     width = 100 / len(days)
+    zero = f'<line x1="0" x2="100" y1="50" y2="50" stroke="{COLORS["grey"]}"/>'
     html = ""
     for symbol in [s for s in SYMBOLS if (history.symbol == s).any()]:
         rows = history[history.symbol == symbol]
-        by_day = {row.target_at - DAY: row for row in rows.itertuples()}
-        bars, tips = "", []
-        for i, date in enumerate(days):
-            row = by_day.get(date)
-            if row is None:
-                tips.append(f"{short_day(date)}   no forecast")
-                continue
-            said = "up" if row.direction == "Up" else "down"
-            left = f'x="{(i + .1) * width:.3f}" width="{.8 * width:.3f}"'
-            if row.status == "Pending":
-                bars += f'<rect fill="{OPEN}" {left} y="0" height="100"/>'
-                tips.append(f"{short_day(date)}   said {said}, waiting")
-                continue
-            height = max(abs(row.actual_return) * scale, 1)
-            top = 50 - height if row.actual_return > 0 else 50
-            bars += f'<rect fill="{RIGHT if row.correct else WRONG}" {left} y="{top:.2f}" height="{height:.2f}"/>'
-            tips.append(f"{short_day(date)}   said {said}, moved {percent(row.actual_return)}")
+        by_day = {row.cutoff: row for row in rows.itertuples()}
+        bars, tips = zip(*[
+            _day_bar(by_day.get(date), date, f'x="{(i + .1) * width:.3f}" width="{.8 * width:.3f}"', scale)
+            for i, date in enumerate(days)])
         scored = rows.correct.dropna()
-        bars += f'<line x1="0" x2="100" y1="50" y2="50" stroke="{AXIS}"/>'
         html += f"""<div class="coin"><b>{escape(name(symbol))}</b>
             <span class="move">{int(scored.sum())} of {len(scored)} right</span></div>
-            <div class="moves">{_drawing(bars)}{_hover(tips)}</div>"""
+            <div class="moves">{_drawing("".join(bars) + zero)}{_hover(tips)}</div>"""
     note = f"Tallest bar is a {largest:.1%} move" if largest > 0 else ""
     return f"""<p class="key"><span style="--swatch:var(--right)">Right call</span>
         <span style="--swatch:var(--wrong)">Wrong call</span><span style="--swatch:var(--open)">Still open</span>{note}</p>
@@ -274,9 +297,9 @@ def day_table(history, days):
     """The newest days, one row each: was every call right, and how far did the price move?"""
     symbols = [s for s in SYMBOLS if (history.symbol == s).any()]
     rows = []
-    for target, batch in list(history.groupby("target_at"))[:-days - 1:-1]:
+    for date, batch in list(history.groupby("cutoff"))[:-days - 1:-1]:
         by_symbol = {r.symbol: r for r in batch.itertuples()}
-        rows.append([short_day(target - DAY)] + [
+        rows.append([short_day(date)] + [
             "" if r is None else _outcome(r, "Open" if r.status == "Pending" else percent(r.actual_return))
             for r in map(by_symbol.get, symbols)])
     return table(["Day", *map(name, symbols)], rows)
@@ -285,13 +308,12 @@ def day_table(history, days):
 def history_table(history, more=None):
     rows = []
     for r in history.itertuples():
-        waiting = r.status == "Pending"
-        rows.append([
-            short_day(r.target_at - DAY), name(r.symbol), "Up" if r.direction == "Up" else "Down",
-            _outcome(r, "Open" if waiting else "Right" if r.correct else "Wrong"),
-            "" if waiting else percent(r.actual_return), price(r.predicted_close),
-            "" if waiting else price(r.actual_close),
-            "" if waiting else price(r.price_error, like=r.actual_close)])
+        call, moved, close, miss = "Open", "", "", ""
+        if r.status != "Pending":
+            call, moved = "Right" if r.correct else "Wrong", percent(r.actual_return)
+            close, miss = price(r.actual_close), price(r.price_error, like=r.actual_close)
+        rows.append([short_day(r.cutoff), name(r.symbol), "Up" if r.direction == "Up" else "Down",
+                     _outcome(r, call), moved, price(r.predicted_close), close, miss])
     return table(["Day", "Coin", "Said", "Call", "Moved", "Forecast", "Close", "Off by"], rows, more, words=4)
 
 
@@ -299,9 +321,11 @@ def history_table(history, more=None):
 
 def replay_scores(scores):
     """Pick the four numbers that matter out of a saved validation report."""
-    model, frequency, coin, zero = scores
-    return dict(right=model["accuracy"], guess_right=max(frequency["accuracy"], coin["accuracy"]),
-                miss=model["mae"], guess_miss=zero["mae"])
+    by_name = {row["model"]: row for row in scores}
+    model = by_name["Logistic + Ridge"]
+    guesses = [by_name["Historical frequency"], by_name["50% probability"]]
+    return dict(right=model["accuracy"], guess_right=max(guess["accuracy"] for guess in guesses),
+                miss=model["mae"], guess_miss=by_name["Zero return"]["mae"])
 
 
 def live_scores(evaluated):
