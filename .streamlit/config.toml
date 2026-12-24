@@ -10,13 +10,13 @@ gatherUsageStats = false
 toolbarMode = "minimal"
 
 [theme]
-base = "light"
+base = "dark"
 font = "Familjen Grotesk, sans-serif"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f1f3f7"
-textColor = "#14213d"
-primaryColor = "#14213d"
-borderColor = "#cdd3de"
+backgroundColor = "#111a2e"
+secondaryBackgroundColor = "#1c2740"
+textColor = "#eef1f7"
+primaryColor = "#eef1f7"
+borderColor = "#3a4869"
 baseRadius = "0.375rem"
 
 [[theme.fontFaces]]

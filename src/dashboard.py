@@ -18,10 +18,10 @@ from src.move_size import predict_move_size
 LOCAL = ZoneInfo("America/Guatemala")
 # Every color and what it means. dashboard.css reads the same names through color_css().
 COLORS = {
-    "ink": "#14213d", "soft": "#566178", "grey": "#8c96a8", "line": "#dde1e9",
-    "up": "#006b40", "down": "#b3261e",      # The price rose or fell.
-    "right": "#2a78d6", "wrong": "#eb6834",  # The call was. Blue and orange suit color-blind readers.
-    "open": "#ffdf7e", "cone": "#f2b632",    # Has not happened yet, and how far off it may be.
+    "page": "#111a2e", "ink": "#eef1f7", "soft": "#a9b4c8", "grey": "#7c89a3", "line": "#2b3754",
+    "up": "#6fdcae", "down": "#f4727c",      # The price rose or fell.
+    "right": "#3987e5", "wrong": "#eb6834",  # The call was. Blue and orange suit color-blind readers.
+    "open": "#3b3115", "cone": "#d9a62b",    # Has not happened yet, and how far off it may be.
 }
 NAMES = {"BTCUSDT": "Bitcoin", "ETHUSDT": "Ethereum", "SOLUSDT": "Solana"}
 
@@ -256,7 +256,7 @@ def _day_bar(row, date, left, scale):
         return "", f"{short_day(date)}   no forecast"
     said = "up" if row.direction == "Up" else "down"
     if row.status == "Pending":
-        return f'<rect fill="{COLORS["open"]}" {left} y="0" height="100"/>', f"{short_day(date)}   said {said}, waiting"
+        return f'<rect fill="{COLORS["cone"]}" {left} y="0" height="100"/>', f"{short_day(date)}   said {said}, waiting"
     height = max(abs(row.actual_return) * scale, 1)
     top = 50 - height if row.actual_return > 0 else 50
     color = COLORS["right" if row.correct else "wrong"]
@@ -284,7 +284,7 @@ def track_record(history):
             <div class="moves">{_drawing("".join(bars) + zero)}{_hover(tips)}</div>"""
     note = f"Tallest bar is a {largest:.1%} move" if largest > 0 else ""
     return f"""<p class="key"><span style="--swatch:var(--right)">Right call</span>
-        <span style="--swatch:var(--wrong)">Wrong call</span><span style="--swatch:var(--open)">Still open</span>{note}</p>
+        <span style="--swatch:var(--wrong)">Wrong call</span><span style="--swatch:var(--cone)">Still open</span>{note}</p>
         <div class="record">{html}<div class="dates"><span>{short_day(days[0])}</span>
         <span>{short_day(days[-1])}</span></div></div>"""
 

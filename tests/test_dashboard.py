@@ -1,3 +1,4 @@
+import tomllib
 from pathlib import Path
 
 import pandas as pd
@@ -182,3 +183,9 @@ def test_board_says_bet_less_only_on_a_high_move(history, frame):
     html = ui.forecast_board(frame, history.iloc[:0], {}, 30)
     assert "High move, ±5.0%, bet&nbsp;less" in html
     assert html.count("bet&nbsp;less") == 1
+
+
+def test_streamlit_theme_matches_the_dashboard_colors():
+    config = tomllib.loads((Path(APP).parent / ".streamlit" / "config.toml").read_text())
+    assert config["theme"]["backgroundColor"] == ui.COLORS["page"]
+    assert config["theme"]["textColor"] == ui.COLORS["ink"]

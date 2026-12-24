@@ -32,6 +32,19 @@ payoff of a daily forecast is finding out if it was right.
 | Once a day closes, the headline says so | The page never presents an old forecast as current | None |
 | Explanations moved into "How to read this page" | Less text on every visit | A first-time reader has to open it |
 
+**Darker, 24 December.** Andy asked for a darker page. The layout and what each
+color means stayed the same. The old text color, a deep navy, became the
+background, so it still looks like the same page.
+
+| Change | Gain | Cost |
+|---|---|---|
+| Navy page instead of black | Easier on the eyes at night, with softer contrast than pure black | There is no light version to switch back to |
+| The open day is a dark yellow column with a bright cone | A bright yellow block would glare | The column stands out less than it did |
+| Lighter green, softer red | Both are readable on navy and on dark yellow, and stay apart in color-blind simulations | The green leans slightly toward mint |
+
+Streamlit reads its theme from `.streamlit/config.toml`, so the page and text
+colors are written there too. A test fails if they stop matching.
+
 **Where things live.** `src/dashboard.py` turns saved data into words and HTML.
 It reads no files and knows nothing about Streamlit, so tests call it directly.
 `app.py` handles buttons and page order. `dashboard.css` holds the look. Every
