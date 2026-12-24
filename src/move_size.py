@@ -23,4 +23,18 @@ def predict_move_size(prices: pd.DataFrame, symbol: str) -> MoveSize:
     `prices` is the table from market.load_market(), oldest day first. Its
     `return_1d` column holds each day's move, and falls are negative.
     """
-    raise NotImplementedError("Andy writes this part")
+    moves = prices.loc[prices["symbol"] == symbol, "return_1d"]
+    sizes = moves.abs()
+    year = sizes.tail(365)
+    low_limit = year.quantile(1/3)
+    size = sizes.tail(7).mean()
+    if size < low_limit:
+        return MoveSize(size, "low")
+    high_limit = year.quantile(2/3)
+    if size > high_limit:
+        return MoveSize(size, "high")
+    return MoveSize(size, "mid")
+
+
+
+
