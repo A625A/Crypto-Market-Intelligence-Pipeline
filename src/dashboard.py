@@ -148,7 +148,7 @@ def _coin_row(series, forecast, typical_miss, move):
         {direction(change > 0, f"{percent(change)} in {len(closes)}d")}</div>
         <div class="plot">{_drawing(line)}
         {labels}{_hover(tips)}</div>"""
-    expected_move = f"{move.label.capitalize()} move, about {move.size:.1%}"
+    expected_move = f"{move.label.capitalize()} move, ±{move.size:.1%}"
     if forecast is None:
         return row + f'<div class="zone"></div><div class="read">Not forecast yet<br>{expected_move}</div>'
 

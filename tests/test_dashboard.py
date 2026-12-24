@@ -137,5 +137,5 @@ def test_board_shows_each_coins_move_size_even_before_a_forecast(history, frame)
     frame.loc[frame.symbol == "SOLUSDT", "return_1d"] = -.034
     for batch in [history.iloc[:0], history[history.status == "Pending"]]:
         html = ui.forecast_board(frame, batch, {}, 30)
-        assert html.count("Mid move, about 1.0%") == 2
-        assert html.count("Mid move, about 3.4%") == 1
+        assert html.count("Mid move, ±1.0%") == 2
+        assert html.count("Mid move, ±3.4%") == 1
