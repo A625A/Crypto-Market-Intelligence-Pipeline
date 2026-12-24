@@ -112,6 +112,7 @@ flowchart LR
 |FRED|Macroeconomic data|
 |Alternative.me|Fear & Greed Index|
 |NewsAPI|Separate timestamped article snapshots|
+|[GDELT Project](https://www.gdeltproject.org/)|Past crypto news tone and volume, one row per day|
 
 ## Current Pipeline
 

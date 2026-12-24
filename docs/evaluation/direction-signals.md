@@ -43,7 +43,10 @@ sees. Its weekly change moves together with each coin's weekly return
 This rules out more than a small gain from these two numbers in this model and
 period. It does not rule out a different use of the index.
 
-## News: cannot be tested yet
+## News: too few days of our own
+
+*Later the same day, news was tested with an outside archive instead. See the
+second test below.*
 
 The saved articles come from two downloads and were published on 2026-09-27 to
 09-29 and 2026-10-02 to 10-04. The test needs more than 270 days of training
@@ -60,16 +63,6 @@ Yes on the fair comparison: the prices-only score came out the same as in
 [move-size.md](move-size.md), so the only new thing measured was the signal. The
 plan missed one thing: it did not check first whether the news history was long
 enough, which would have settled that half without any code.
-
-## Run it again
-
-After refreshing prices and building the clean Fear & Greed file:
-
-```bash
-python -m src.direction_signal
-```
-
-A new download covers different days, so the numbers will differ slightly.
 
 # Second test: old news from a public archive
 
@@ -94,3 +87,64 @@ is proof that an article was out that day, not that we downloaded it ourselves.
 - **Second try, higher bar for belief:** each extra signal tried on the same days
   raises the chance of a lucky pass. A pass here would be a reason to run the
   final test on the held-out days, not a proven edge.
+
+The plan above was committed before the test was run, and it did not change.
+
+## News: no help either
+
+Scored on 316 days (948 coin-days, 2025-11-05 to 2026-09-16), using the same
+market snapshot. The news table, [gdelt_crypto_news.csv](gdelt_crypto_news.csv),
+has 600 days with about 400 crypto articles each. GDELT has no files for 18 days,
+2025-06-14 to 2025-07-01, so those days are left out of both forecasts.
+
+| | Prices only | With news | Simple answer |
+|---|---:|---:|---:|
+| Brier score, lower is better | 0.2529 | 0.2540 | 0.2500, always 50% |
+| Days called right | 48% | 47% | 52%, always "not up" |
+
+The 95% range of the improvement runs from -0.0037 to +0.0011. It includes zero,
+and the forecast loses to always saying 50%, so news fails both parts of the rule.
+
+**News seems to follow the price more than lead it.** The tone of a day's news is linked more
+to Bitcoin's move the day before (correlation 0.14) than to the same day's
+(0.02). The loudest day in the table, 2026-02-06, came right after Bitcoin's
+largest fall in this period.
+
+## Is the data sound?
+
+- **Timing:** on one full day (2026-03-10), all 103,811 links in the daily file
+  also appear in GDELT's 15-minute files for that same UTC day. All 600 daily
+  files were last written about 7 hours after their day ended.
+- **Weak spot:** the tag is broad. On two days checked, about 60% of tagged
+  articles did not name crypto in their link, and some only mention it in passing.
+  That blurs the tone, so a cleaner choice of articles could do better.
+
+This result covers market-wide tone and volume. It does not cover news about one
+coin, FinBERT scores of article text, or reactions within the day. Trying many
+variants on these same days would mostly find luck, so a new idea needs its own
+plan first.
+
+## Was the plan right?
+
+Yes on proof of timing, which made old news usable. It should also have checked
+how well the tag picks out crypto articles before fixing it as the rule.
+
+## Run it again
+
+After refreshing prices and building the clean Fear & Greed file:
+
+```bash
+python -m src.direction_signal
+```
+
+A new download covers different days, so the numbers will differ slightly.
+
+The news table is already in the repo. To rebuild it from GDELT, which downloads
+about 22 GB, delete it and run:
+
+```bash
+python -m src.extractors.gdelt_news --start 2025-01-08 --end 2026-09-17
+```
+
+News data: [The GDELT Project](https://www.gdeltproject.org/), free to use and
+share with this citation.
