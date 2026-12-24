@@ -12,6 +12,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.storage import save
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -292,8 +294,7 @@ def create_macro_features(
     features = lag_macro_features(unlagged_features)
     validate_output(features, unlagged_features["date"])
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    features.to_parquet(output_path, index=False)
+    save(features, output_path)
 
     logger.info(
         "Created macro features for %s rows from %s to %s",

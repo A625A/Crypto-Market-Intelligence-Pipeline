@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.storage import save
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -215,9 +217,7 @@ def create_candle_features(
 
     feature_df = feature_df[output_columns].reset_index(drop=True)
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    feature_df.to_parquet(output_path, index=False)
+    save(feature_df, output_path)
 
     logger.info("Created candle features: %s -> %s rows", original_rows, len(feature_df))
     logger.info("Saved candle features to %s", output_path)

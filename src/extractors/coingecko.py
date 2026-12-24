@@ -5,7 +5,6 @@ This extracts daily price, market cap, and total volume for selected crypto
 assets so they can be merged with Binance OHLCV data later.
 """
 
-import json
 import logging
 import os
 import time
@@ -13,6 +12,8 @@ from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
+
+from src.storage import save
 
 logging.basicConfig(
     level=logging.INFO,
@@ -160,9 +161,6 @@ if __name__ == "__main__":
     if not all_data:
         raise RuntimeError("No CoinGecko data was fetched successfully.")
 
-    RAW_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-    with open(RAW_PATH, "w", encoding="utf-8") as file:
-        json.dump(all_data, file, indent=2)
+    save(all_data, RAW_PATH)
 
     logger.info("Saved raw CoinGecko market chart data to %s", RAW_PATH)

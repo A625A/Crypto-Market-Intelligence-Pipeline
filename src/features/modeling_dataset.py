@@ -9,13 +9,14 @@ Missing features and unknown final-day labels remain null; no imputation is fit.
 import argparse
 import logging
 from pathlib import Path
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
 from pandas.testing import assert_frame_equal
 
 from src.features import macro_features
+from src.storage import save
 from src.transformers.clean_fred_macro import clean_fred_macro
 
 
@@ -230,15 +231,7 @@ def create_modeling_dataset(
         frames[name] = pd.read_csv(path) if name == "prices" else pd.read_parquet(path)
     verify_macro_provenance(frames["macro"], fred_raw_path)
     result = build_modeling_dataset(**frames, return_threshold=return_threshold)
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=output_path.parent, suffix=".parquet", delete=False) as file:
-        temporary_path = Path(file.name)
-    try:
-        result.to_parquet(temporary_path, index=False)
-        temporary_path.replace(output_path)
-    finally:
-        temporary_path.unlink(missing_ok=True)
+    save(result, output_path)
     logger.info("Saved %s rows, %s assets to %s", len(result), result["symbol"].nunique(), output_path)
     logger.info("Rows missing features: %s; rows without next-day labels: %s",
                 result["missing_feature_count"].gt(0).sum(), result[TARGET_COLUMNS[0]].isna().sum())

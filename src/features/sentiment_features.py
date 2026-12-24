@@ -12,6 +12,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.storage import save
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -324,8 +326,7 @@ def create_sentiment_features(
 
     _validate_output(features, grid)
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    features.to_parquet(output_path, index=False)
+    save(features, output_path)
 
     logger.info(
         "Created sentiment features for %s rows from %s to %s",

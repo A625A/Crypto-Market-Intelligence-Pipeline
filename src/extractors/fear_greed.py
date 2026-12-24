@@ -5,11 +5,12 @@ The script requests JSON data from the `/fng/` endpoint and saves the raw
 response to `data/raw/fear_greed_raw.json` for later cleaning and analysis.
 """
 
-import json
 import logging
 from pathlib import Path
 
 import requests
+
+from src.storage import save
 
 logging.basicConfig(
     level=logging.INFO,
@@ -45,9 +46,6 @@ def fetch_fear_greed(limit=730):
 if __name__ == "__main__":
     data = fetch_fear_greed(limit=730)
 
-    RAW_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-    with open(RAW_PATH, "w", encoding="utf-8") as file:
-        json.dump(data, file, indent=2)
+    save(data, RAW_PATH)
 
     logger.info("Saved raw Fear & Greed data to %s", RAW_PATH)

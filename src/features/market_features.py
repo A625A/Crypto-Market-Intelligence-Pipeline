@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.storage import save
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -175,9 +177,7 @@ def create_market_features(
 
     feature_df = feature_df[output_columns].reset_index(drop=True)
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    feature_df.to_parquet(output_path, index=False)
+    save(feature_df, output_path)
 
     logger.info(
         "Created market features: %s -> %s rows",
