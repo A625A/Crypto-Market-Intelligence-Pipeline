@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 
+from src.features import candle_features
 from src.features.candle_features import create_candle_features
 
 
@@ -57,3 +58,19 @@ def test_create_candle_features_drops_infinite_change_features(tmp_path):
     numeric_features = features.select_dtypes(include="number")
 
     assert np.isfinite(numeric_features.to_numpy()).all()
+
+
+def test_a_newly_added_feature_reaches_the_saved_file(monkeypatch, tmp_path):
+    input_path = tmp_path / "binance_ohlcv_clean.csv"
+    output_path = tmp_path / "candle_features.parquet"
+    make_clean_ohlcv_rows().to_csv(input_path, index=False)
+    original = candle_features.add_candle_features
+    monkeypatch.setattr(
+        candle_features,
+        "add_candle_features",
+        lambda group: original(group).assign(brand_new_feature=1.0),
+    )
+
+    create_candle_features(input_path, output_path)
+
+    assert "brand_new_feature" in pd.read_parquet(output_path)
