@@ -43,8 +43,8 @@ button[data-testid="stBaseButton-primary"] {color:var(--page)}
 details {font-size:.8125rem; color:var(--soft)}
 details summary {width:max-content; cursor:pointer; padding:.25rem 0}
 details summary:focus-visible {outline:1px solid var(--ink); outline-offset:2px}
-details dl.terms {display:grid; grid-template-columns:max-content 1fr; gap:.25rem 1.25rem; max-width:90ch; margin:0; font-size:.8125rem}
-details dl.terms > * {margin:0; padding:0} details dt {color:var(--ink); font-weight:400}
+details dl.terms {display:grid; grid-template-columns:max-content 1fr; gap:.25rem 1.25rem; max-width:90ch; margin:0; padding:0; font-size:.8125rem}
+details dl.terms > :is(dt,dd) {margin:0; padding:0} details dt {color:var(--ink); font-weight:400}
 
 @media (max-width:720px) {
   .stMainBlockContainer {padding:.75rem .75rem 2rem}
