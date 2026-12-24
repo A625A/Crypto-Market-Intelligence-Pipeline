@@ -131,3 +131,19 @@ def test_verdict_does_not_call_a_hair_a_win():
 
 def test_tables_escape_text():
     assert "<script>" not in ui.table(["A"], [("", ["<script>"])])
+
+
+def test_board_shows_each_coins_move_size_even_before_a_forecast(history, frame):
+    frame.loc[frame.symbol == "SOLUSDT", "return_1d"] = -.034
+    for batch in [history.iloc[:0], history[history.status == "Pending"]]:
+        html = ui.forecast_board(frame, batch, {}, 30)
+        assert html.count("Mid move, ±1.0%") == 2
+        assert html.count("Mid move, ±3.4%") == 1
+
+
+def test_board_says_bet_less_only_on_a_high_move(history, frame):
+    last_week = frame.symbol.eq("BTCUSDT") & (frame.open_time >= CUTOFF - pd.Timedelta(days=7))
+    frame.loc[last_week, "return_1d"] = .05
+    html = ui.forecast_board(frame, history.iloc[:0], {}, 30)
+    assert "High move, ±5.0%, bet less" in html
+    assert html.count("bet less") == 1

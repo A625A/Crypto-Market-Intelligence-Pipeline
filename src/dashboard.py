@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from src.market import DAY, SYMBOLS
+from src.move_size import predict_move_size
 
 LOCAL = ZoneInfo("America/Guatemala")
 # Each color has one meaning. Same values as dashboard.css.
@@ -119,7 +120,7 @@ def _hover(tips):
     return '<div class="days">' + "".join(f'<i data-tip="{escape(t)}"></i>' for t in tips) + "</div>"
 
 
-def _coin_row(series, forecast, typical_miss):
+def _coin_row(series, forecast, typical_miss, move):
     closes = series.close.tolist()
     last = closes[-1]
     shown = closes[:]
@@ -147,8 +148,11 @@ def _coin_row(series, forecast, typical_miss):
         {direction(change > 0, f"{percent(change)} in {len(closes)}d")}</div>
         <div class="plot">{_drawing(line)}
         {labels}{_hover(tips)}</div>"""
+    expected_move = f"{move.label.capitalize()} move, ±{move.size:.1%}"
+    if move.label == "high":
+        expected_move += ", bet less"
     if forecast is None:
-        return row + '<div class="zone"></div><div class="read">Not forecast yet</div>'
+        return row + f'<div class="zone"></div><div class="read">Not forecast yet<br>{expected_move}</div>'
 
     f = forecast
     up = f.direction == "Up"
@@ -161,15 +165,15 @@ def _coin_row(series, forecast, typical_miss):
     return row + f"""<div class="zone">{_drawing(cone)}
         <span class="dot" style="left:88%;top:{end:.2f}%"></span></div>
         <div class="read"><b>{price(f.predicted_close)}</b>give or take {price(miss, like=f.predicted_close)}<br>
-        {direction(up, f"{chance:.0%} chance {'up' if up else 'down'}")}{conflict}</div>"""
+        {direction(up, f"{chance:.0%} chance {'up' if up else 'down'}")}{conflict}<br>{expected_move}</div>"""
 
 
 def forecast_board(frame, batch, typical_miss, days):
     """Each coin's recent closes, running into one yellow column for the day still open."""
     forecasts = {row.symbol: row for row in batch.itertuples()}
     cutoff = frame.open_time.max() + DAY
-    rows = [_coin_row(frame[frame.symbol == s].tail(days), forecasts.get(s), typical_miss.get(s, 0))
-            for s in SYMBOLS]
+    rows = [_coin_row(frame[frame.symbol == s].tail(days), forecasts.get(s), typical_miss.get(s, 0),
+                      predict_move_size(frame, s)) for s in SYMBOLS]
     first = frame[frame.symbol == SYMBOLS[0]].tail(days).open_time.iloc[0]
     start = short_day(first) if days < 365 else f"{first.day} {first:%b %Y}"
     return f"""<div class="board" role="group" aria-label="Recent closes and the next forecast, in USDT">
