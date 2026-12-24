@@ -6,7 +6,7 @@ comes from the signal.
 
 Callers bring a table of daily values and get one verdict. The training
 schedule, the held-out days and the statistics stay in this file, so Fear &
-Greed today and news later are judged by the same rules.
+Greed and news are judged by the same rules.
 """
 
 import logging
@@ -19,6 +19,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from src.extractors.gdelt_news import NEWS_PATH
 from src.features.modeling_dataset import add_targets
 from src.features.sentiment_features import add_fear_greed_features
 from src.market import FEATURES, load_market
@@ -120,8 +121,26 @@ def fear_greed_signal(path: Path = FEAR_GREED_PATH) -> pd.DataFrame:
     return features[["date", "fear_greed_value", "fear_greed_change_7d"]]
 
 
+def news_signal(path: Path = NEWS_PATH) -> pd.DataFrame:
+    """Is crypto news better, or louder, than in the 7 days before?"""
+    news = pd.read_csv(path, parse_dates=["date"]).set_index("date")
+    news = news.asfreq("D")  # A day GDELT missed stays empty instead of closing up.
+    tone = news["crypto_tone"]
+    share = news["crypto_articles"] / news["articles"]
+
+    def past_week(values):
+        return values.shift(1).rolling(7, min_periods=4).mean()
+
+    return pd.DataFrame({
+        "news_tone_change": tone - past_week(tone),
+        "news_share_change": share / past_week(share) - 1,
+    }).reset_index()
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     _, market = load_market()
-    for name, value in score_signal(market, fear_greed_signal())._asdict().items():
-        logger.info("%s: %s", name, value)
+    for source, signal in [("Fear & Greed", fear_greed_signal()), ("News", news_signal())]:
+        logger.info("%s", source)
+        for name, value in score_signal(market, signal)._asdict().items():
+            logger.info("  %s: %s", name, value)
