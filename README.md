@@ -1,6 +1,40 @@
+<div align="center">
+
 # Crypto Market Intelligence Pipeline
 
-## Daily close · local prototype V0.1
+**Leakage-aware, multi-source data pipeline for cryptocurrency research and next-day market modeling.**
+
+BTC · ETH · SOL — market data, macroeconomics, sentiment, and auditable news features built into a daily modeling dataset.
+
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![Pandas](https://img.shields.io/badge/Pandas-data%20processing-150458?logo=pandas&logoColor=white)
+![Parquet](https://img.shields.io/badge/Parquet-feature%20tables-4B8BBE)
+![Pytest](https://img.shields.io/badge/Pytest-tested-0A9EDC?logo=pytest&logoColor=white)
+![FinBERT](https://img.shields.io/badge/FinBERT-news%20sentiment-FFD21E)
+![Status](https://img.shields.io/badge/status-work%20in%20progress-6B7280)
+
+</div>
+
+## Portfolio Snapshot
+
+This project focuses on the part of market modeling that is easy to get wrong: **data timing, provenance, source coverage, and look-ahead leakage**.
+
+| Capability | Status |
+| --- | --- |
+| Binance OHLCV pipeline | Implemented |
+| CoinGecko market features | Implemented |
+| FRED macro features with release-aware timing | Implemented |
+| Fear & Greed sentiment | Implemented |
+| Combined daily modeling dataset | Implemented |
+| NewsAPI immutable snapshots | Implemented |
+| FinBERT daily news features | Implemented |
+| Daily forecasts with walk-forward validation (Binance prices only) | Prototype |
+| Local dashboard | Prototype |
+| Models on the combined dataset / backtesting | Next |
+
+The current repository is intentionally a **data and feature-engineering project first**. A small price-only forecast and its dashboard run as a local prototype. Models on the combined dataset and backtesting are the next stages rather than claims presented as finished work
+
+## Daily Close Dashboard
 
 Record a next-day Binance spot forecast for BTCUSDT, ETHUSDT and SOLUSDT,
 then compare it with the actual close. This is an educational research tool.
@@ -44,12 +78,30 @@ Close the app before copying it for local backup. No scheduler runs.
 See the [market](docs/contracts/market.md) and [forecast](docs/contracts/forecasts.md)
 contracts, [decision](docs/adr/0002-local-daily-forecasts.md),
 [research protocol](docs/evaluation/protocol.md), [source review](docs/data-feasibility.md)
-and [progress](docs/PROGRESS.md). Use [PROMPTS.md](PROMPTS.md) to resume in Codex.
+and [dashboard design](docs/dashboard.md).
 
-## Independent research pipelines
+## Pipeline at a Glance
 
-These pre-existing workflows build a combined research table and separate news
-features. They are optional for the market-only app. Keep provider data private.
+```mermaid
+flowchart LR
+    B[Binance OHLCV] --> CLEAN[Cleaning & validation]
+    C[CoinGecko] --> CLEAN
+    F[FRED macro] --> CLEAN
+    G[Fear & Greed] --> CLEAN
+    N[NewsAPI snapshots] --> NEWS[Eligibility + FinBERT features]
+    CLEAN --> FEAT[Feature engineering]
+    NEWS --> FEAT
+    FEAT --> DATA[(Daily modeling dataset)]
+    DATA --> NEXT[Walk-forward modeling & backtesting]
+```
+
+### Design priorities
+
+- **Time-aware features:** macro releases use historical availability rather than revised values.
+- **Auditable news:** collection snapshots preserve retrieval evidence instead of inventing unavailable history.
+- **Source isolation:** BTC, ETH, and SOL remain asset-scoped through joins and target construction.
+- **Fail-closed data checks:** duplicate keys, invalid dates, stale macro provenance, and conflicting feature columns are rejected.
+- **Reproducible feature outputs:** structured Parquet tables and metadata keep modeling inputs inspectable
 
 ## Data Sources
 
