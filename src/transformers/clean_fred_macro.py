@@ -147,7 +147,20 @@ def clean_fred_macro(
 
     logger.info("Loaded raw FRED macro data: %s release dates", original_rows)
 
+    # The extractor bounds both the observation and vintage windows at capture.
+    # An observation window alone does not tell us when the data was collected.
+    metadata = raw_data.get("metadata", {})
+    cutoff = metadata.get("cutoff_utc")
+    end = metadata.get("observation_end")
+    if not cutoff and end and all(
+        item["data"].get("realtime_end") == end for item in series_data.values()
+    ):
+        cutoff = end
     today_utc = pd.Timestamp.now(tz="UTC").date()
+    if cutoff:
+        today_utc = min(today_utc, pd.Timestamp(cutoff).date())
+    else:
+        logger.warning("Missing snapshot cutoff, using current UTC day for legacy input")
 
     before_incomplete = len(df)
 

@@ -1,0 +1,99 @@
+/* Each color has one meaning. Green and red: price rose or fell. Blue and orange: the call was
+   right or wrong. Yellow: it has not happened yet. The four drawing pairs repeat in src/dashboard.py. */
+:root {--ink:#14213d; --soft:#566178; --grey:#8c96a8; --line:#dde1e9;
+  --up:#006b40; --down:#b3261e; --right:#2a78d6; --wrong:#eb6834; --open:#ffdf7e}
+
+.stMainBlockContainer {max-width:1120px; padding:1.75rem 2rem 4rem}
+header[data-testid="stHeader"] {background:transparent; height:0}
+button[data-testid="stTab"] p, [role="tab"] p {font-size:1.0625rem}
+
+.brand {margin:0; padding:0; font-size:1.0625rem; font-weight:700; line-height:1.3}
+.brand span {font-weight:400; color:var(--soft); margin-left:.5rem}
+.headline {margin:.75rem 0 0; padding:0; font-size:clamp(1.75rem,4.2vw,2.75rem); font-weight:600;
+  line-height:1.1; letter-spacing:-.02em; max-width:28ch; text-wrap:balance; white-space:pre-line}
+.lede {margin:.625rem 0 0; font-size:1.0625rem; line-height:1.5; color:var(--soft); max-width:75ch}
+.lede.tight {margin-top:-.375rem}
+.note {margin:0; font-size:.9375rem; line-height:1.5; color:var(--soft); max-width:80ch}
+.section {margin:1.5rem 0 0; padding:0; font-size:1.375rem; font-weight:600; line-height:1.2}
+
+/* The range buttons sit in the empty corner beside the yellow column. */
+@media (min-width:721px) {.st-key-range {margin-bottom:-3.75rem; z-index:1; width:max-content}}
+
+/* Forecast board: three price lines running into one shared yellow column. */
+.board {--zone:88px; --read:232px; position:relative; display:grid;
+  grid-template-columns:148px 1fr var(--zone) var(--read); padding:0 0 .75rem}
+.board::before {content:""; position:absolute; inset:0 0 0 auto; width:calc(var(--zone) + var(--read));
+  background:var(--open); border-radius:6px}
+.board > * {position:relative; min-width:0}
+.board .when {grid-column:3 / -1; padding:.875rem 1rem .25rem; font-weight:600; font-size:1.0625rem; line-height:1.3}
+.board .when small {display:block; font-weight:400; font-size:.9375rem}
+.board .dates {grid-column:2; padding-right:.5rem; display:flex; justify-content:space-between; color:var(--soft); font-size:.9375rem}
+.coin {align-self:center; line-height:1.35}
+.coin b {display:block; font-size:1.25rem; font-weight:600}
+.coin span {display:block; font-variant-numeric:tabular-nums}
+.coin .move {color:var(--soft); font-size:.9375rem}
+.coin .up,.read .up {color:var(--up)} .coin .down,.read .down {color:var(--down)}
+.read {align-self:center; padding:0 1rem 0 .75rem; line-height:1.35; font-size:.9375rem}
+.read b {display:block; font-size:1.625rem; font-weight:600; line-height:1.15}
+.plot,.zone {height:148px}
+.drawing {position:absolute; inset:0; width:100%; height:100%; max-width:none}
+.dot {position:absolute; width:10px; height:10px; margin:-5px; border-radius:50%; background:var(--ink);
+  box-shadow:0 0 0 2px var(--open)}
+.peak {position:absolute; font-size:.875rem; line-height:1; color:var(--soft); transform:translate(-50%,-140%);
+  font-variant-numeric:tabular-nums}
+.peak.low {transform:translate(-50%,45%)}
+
+/* Hover strips: one per day, wider than the mark. The same values are in the table below. */
+.days {position:absolute; inset:0; display:flex}
+.days i {flex:1; position:relative}
+.days i:hover {background:linear-gradient(var(--grey),var(--grey)) center / 1px 100% no-repeat}
+.days i:hover::after {content:attr(data-tip); position:absolute; z-index:2; bottom:100%; left:50%;
+  transform:translateX(-50%); padding:.375rem .625rem; border-radius:4px; background:var(--ink); color:#fff;
+  font-style:normal; font-size:.875rem; line-height:1.3; white-space:pre; pointer-events:none}
+.days i:nth-child(-n+4):hover::after {left:0; transform:none}
+.days i:nth-last-child(-n+4):hover::after {left:auto; right:0; transform:none}
+
+/* Track record: one bar per day, height is the real move. */
+.record {display:grid; grid-template-columns:148px 1fr; row-gap:.75rem; align-items:center}
+.record .moves {position:relative; height:104px}
+.record .dates {grid-column:2; display:flex; justify-content:space-between; color:var(--soft); font-size:.9375rem}
+.key {display:flex; flex-wrap:wrap; gap:.25rem 1.25rem; margin:0; font-size:.9375rem; color:var(--soft)}
+.key span::before {content:""; display:inline-block; width:.75rem; height:.75rem; margin-right:.4rem;
+  vertical-align:-1px; background:var(--swatch)}
+
+/* Model against a simple guess. */
+.versus {display:grid; grid-template-columns:1fr 1fr; gap:1.5rem 3rem; margin-top:.75rem}
+.versus h4 {margin:0 0 .625rem; padding:0; font-size:1.0625rem; font-weight:600}
+.versus dl {margin:0; padding:0; display:grid; grid-template-columns:auto 1fr auto; gap:.5rem .75rem; align-items:center}
+.versus dl > * {margin:0; padding:0}
+.versus dt,.versus dd { font-size:.9375rem}
+.versus dd {font-variant-numeric:tabular-nums; font-weight:600}
+.versus .bar {height:14px} .versus .bar i {display:block; height:100%; border-radius:0 4px 4px 0; background:var(--grey)}
+.versus .bar.model i {background:var(--right)}
+
+.scroll {overflow-x:auto}
+.numbers {width:100%; border-collapse:collapse; font-size:.9375rem; font-variant-numeric:tabular-nums; white-space:nowrap}
+.numbers :is(th,td) {padding:.5rem .75rem; border:0; border-top:1px solid var(--line); text-align:right; font-weight:400}
+.numbers :is(th,td).word {text-align:left}
+.numbers :is(th,td):first-child {padding-left:0}
+.numbers thead th {border:0; color:var(--soft)}
+.numbers .wait td:nth-child(4) {background:var(--open)}
+details.more {margin-top:.25rem}
+details.more summary {cursor:pointer; width:max-content; padding:.375rem 0; text-decoration:underline;
+  text-underline-offset:3px; text-decoration-color:var(--grey)}
+details.more summary:focus-visible {outline:2px solid var(--ink); outline-offset:3px}
+
+@media (max-width:720px) {
+  .stMainBlockContainer {padding:1.25rem 1rem 3rem}
+  .board {--zone:32px; --read:148px; grid-template-columns:1fr var(--zone) var(--read)}
+  .board .when {grid-column:2 / -1; padding:.75rem .75rem .25rem}
+  .board .dates {grid-column:1}
+  .coin {grid-column:1; padding-top:1rem}
+  .board .coin span {display:inline; font-size:.875rem; white-space:nowrap} .coin .last {margin-right:.25rem}
+  .board .plot {grid-column:1; height:104px} .zone {height:104px}
+  .read {padding:0 .25rem 0 .625rem; font-size:.875rem; line-height:1.3} .read b {font-size:1.25rem}
+  .record {grid-template-columns:1fr; row-gap:.25rem} .record .dates {grid-column:1}
+  .record .moves {height:80px; margin-bottom:.75rem}
+  .versus {grid-template-columns:1fr}
+  .numbers :is(th,td) {padding:.5rem .4rem}
+}

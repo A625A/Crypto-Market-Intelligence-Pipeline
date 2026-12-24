@@ -1,0 +1,25 @@
+[server]
+address = "127.0.0.1"
+headless = true
+enableStaticServing = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+font = "Familjen Grotesk, sans-serif"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f3f7"
+textColor = "#14213d"
+primaryColor = "#14213d"
+borderColor = "#cdd3de"
+baseRadius = "0.375rem"
+
+[[theme.fontFaces]]
+family = "Familjen Grotesk"
+url = "app/static/familjen-grotesk.woff2"
+weight = "400 700"

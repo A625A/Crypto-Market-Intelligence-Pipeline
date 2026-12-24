@@ -28,10 +28,57 @@ This project focuses on the part of market modeling that is easy to get wrong: *
 | Combined daily modeling dataset | Implemented |
 | NewsAPI immutable snapshots | Implemented |
 | FinBERT daily news features | Implemented |
-| Predictive models / walk-forward validation | Next |
-| Backtesting / dashboard | Next |
+| Daily forecasts with walk-forward validation (Binance prices only) | Prototype |
+| Local dashboard | Prototype |
+| Models on the combined dataset / backtesting | Next |
 
-The current repository is intentionally a **data and feature-engineering project first**. Model training, walk-forward evaluation, backtesting, and a dashboard are the next stages rather than claims presented as finished work
+The current repository is intentionally a **data and feature-engineering project first**. A small price-only forecast and its dashboard run as a local prototype. Models on the combined dataset and backtesting are the next stages rather than claims presented as finished work
+
+## Daily Close Dashboard
+
+Record a next-day Binance spot forecast for BTCUSDT, ETHUSDT and SOLUSDT,
+then compare it with the actual close. This is an educational research tool.
+No exchange key is needed. Use Python 3.13 from this directory.
+
+```bash
+# First setup only, skip venv creation if it already exists
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m streamlit run app.py
+```
+
+Open [the local app](http://127.0.0.1:8501). Stop with Ctrl+C.
+
+![Forecast page](docs/images/dashboard.png)
+
+*Bitcoin and Ethereum closes are real, up to May 2026. Solana's path, daily
+ranges and volumes are simulated for this picture.*
+
+The Forecast page shows one button at a time, the next step for the day.
+
+1. **Get latest prices** after 18:00 Guatemala, the UTC midnight boundary.
+   The first run needs internet access to Binance. A failed refresh preserves
+   the last verified snapshot. Older data remains available for inspection.
+2. **Make the forecast** for the current open target. Before 18:00
+   the target closes this evening. After 18:00 refresh first for tomorrow's
+   target. A repeat preserves the first issue time, values and validation.
+   The horizon runs from actual issuance to the target close.
+3. **Score finished forecasts** from earlier days. Track record shows every
+   call against the real move.
+4. Open Model check. The [historical comparison](docs/evaluation/results.md)
+   and live scores answer different questions. A model may trail a benchmark.
+
+The dashboard reads only local products. Refresh preserves Binance responses
+as Bronze, validates 730 completed candles per pair as Silver and builds Gold
+Parquet predictors. Generation fits standardized logistic and Ridge models.
+SQLite preserves forecasts, validation reports and separate outcomes. Keep
+the whole ignored `data/prototype/` directory to retain history across restarts.
+Close the app before copying it for local backup. No scheduler runs.
+
+See the [market](docs/contracts/market.md) and [forecast](docs/contracts/forecasts.md)
+contracts, [decision](docs/adr/0002-local-daily-forecasts.md),
+[research protocol](docs/evaluation/protocol.md), [source review](docs/data-feasibility.md)
+and [dashboard design](docs/dashboard.md).
 
 ## Pipeline at a Glance
 
@@ -64,6 +111,7 @@ flowchart LR
 |CoinGecko|Crypto market data|
 |FRED|Macroeconomic data|
 |Alternative.me|Fear & Greed Index|
+|NewsAPI|Separate timestamped article snapshots|
 
 ## Current Pipeline
 
@@ -509,8 +557,8 @@ does not extrapolate beyond the macro table. `has_candle_features`,
 `has_market_features`, `has_macro_features`, and `has_sentiment_features` indicate
 whether a source row matched (not whether all its values are populated).
 `missing_feature_count` counts null numeric predictors, excluding targets and
-audit fields. The existing candle builder omits warm-up and final-day rows, so
-those grid rows retain null candle features here.
+audit fields. The candle builder omits incomplete warm-up rows. The latest valid predictors
+survive even when no target exists. Rebuild older candle features to adopt this change.
 
 Targets are rebuilt from cleaned prices using an exact same-asset `date + 1 day`
 lookup; legacy future-price columns from the candle table are discarded:
@@ -567,17 +615,8 @@ FRED requests initial-release observations and release dates within the requeste
 two-year window. If any required series fails, extraction exits with an error
 and leaves the previous raw file unchanged.
 
-Each source is run separately. There is no combined pipeline runner, trained
-model, backtester, or dashboard yet.
-
-## Next Steps
-
-The main things I still want to add are:
-
-- Add one orchestration workflow
-- Build the first modeling experiments
-- Add walk-forward validation
-- Add backtesting
-- Build a dashboard
-
-There is no live trading functionality at this point.
+New FRED downloads freeze the UTC collection day. Older matching vintage
+bounds provide the same cutoff. Legacy inputs without either signal warn and
+still use the run date. The standalone Binance CSV records a conservative
+request start per asset. Old undated files lose the unprovable final candle
+on replay. The dashboard uses independent immutable snapshots.

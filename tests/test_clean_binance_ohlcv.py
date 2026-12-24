@@ -55,6 +55,7 @@ def test_clean_binance_ohlcv_normalizes_and_drops_incomplete_candles(tmp_path):
         ]
     )
 
+    raw_data["captured_at"] = pd.Timestamp.now(tz="UTC")
     raw_data.to_csv(raw_path, index=False)
 
     cleaned = cleaner.clean_binance_ohlcv(raw_path, output_path)
@@ -68,3 +69,20 @@ def test_clean_binance_ohlcv_normalizes_and_drops_incomplete_candles(tmp_path):
 
     saved = pd.read_csv(output_path)
     assert len(saved) == 1
+
+
+def test_partial_at_capture_stays_excluded_on_replay(tmp_path):
+    path = tmp_path / "raw.csv"
+    rows = pd.DataFrame({
+        "symbol": ["BTCUSDT"] * 2,
+        "open_time": ["2024-01-01", "2024-01-02"],
+        "close_time": ["2024-01-01T23:59:59.999Z", "2024-01-02T23:59:59.999Z"],
+        "captured_at": ["2024-01-02T04:00:00Z"] * 2,
+        "open": 1, "close": 1, "low": 1, "high": 1, "volume": 1,
+        "quote_asset_volume": 1, "number_of_trades": 1,
+        "taker_buy_base_asset_volume": 1, "taker_buy_quote_asset_volume": 1,
+    })
+    rows.to_csv(path, index=False)
+    assert len(cleaner.clean_binance_ohlcv(path, tmp_path / "clean.csv")) == 1
+    rows.drop(columns="captured_at").to_csv(path, index=False)
+    assert len(cleaner.clean_binance_ohlcv(path, tmp_path / "legacy.csv")) == 1
