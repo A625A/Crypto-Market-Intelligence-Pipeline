@@ -109,7 +109,7 @@ def test_headline_names_each_lean(history):
 def test_board_shows_each_forecast_and_flags_disagreement(history, frame):
     html = ui.forecast_board(frame, history[history.cutoff == CUTOFF], {"BTCUSDT": .02, "SOLUSDT": .02}, 30)
     assert "Friday 2 January" in html and "6:00 PM close" in html
-    assert "60% chance of up" in html and "60% chance of down" in html
+    assert "▲ 60% chance up" in html and "▼ 60% chance down" in html
     assert html.count("Its price model disagrees") == 1  # Solana: leans down, price estimate up.
     assert html.count("Not forecast yet") == 1           # Ethereum
     assert html.count("data-tip") == 30 * len(market.SYMBOLS)

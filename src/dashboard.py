@@ -15,7 +15,11 @@ import pandas as pd
 from src.market import DAY, SYMBOLS
 
 LOCAL = ZoneInfo("America/Guatemala")
-INK, MISS, OPEN, CONE = "#14213d", "#8c96a8", "#ffd34e", "#eda900"  # Same values as dashboard.css.
+# Each color has one meaning. Same values as dashboard.css.
+INK, AXIS = "#14213d", "#8c96a8"
+UP, DOWN = "#006b40", "#b3261e"
+RIGHT, WRONG = "#2a78d6", "#eb6834"  # Blue and orange stay apart for color-blind readers.
+OPEN, CONE = "#ffdf7e", "#f2b632"
 NAMES = {"BTCUSDT": "Bitcoin", "ETHUSDT": "Ethereum", "SOLUSDT": "Solana"}
 
 
@@ -38,6 +42,11 @@ def price(value, like=None):
 
 def percent(value, digits=1):
     return f"{value:+.{digits}%}".replace("-", "\N{MINUS SIGN}")
+
+
+def direction(up, text):
+    """Color a rise or fall, with an arrow so the color is never the only clue."""
+    return f'<span class="{"up" if up else "down"}">{"▲" if up else "▼"} {text}</span>'
 
 
 def day(value):
@@ -130,11 +139,13 @@ def _coin_row(series, forecast, typical_miss):
     labels = "".join(
         f'<span class="peak {kind}" style="left:clamp(28px,{x(closes.index(v)):.1f}%,calc(100% - 28px));top:{y(v):.1f}%">'
         f"{price(v)}</span>" for kind, v in [("high", max(closes)), ("low", min(closes))])
+    change = last / closes[0] - 1
+    line = f'<polyline points="{points}" stroke="{UP if change > 0 else DOWN}" stroke-width="2" stroke-linejoin="round"/>'
     tips = [f"{short_day(t)}   {price(v)}" for t, v in zip(series.open_time, closes)]
     row = f"""<div class="coin"><b>{escape(name(series.symbol.iloc[0]))}</b>
         <span class="last">{price(last)}</span>
-        <span class="move">{percent(series.return_1d.iloc[-1])} on the day</span></div>
-        <div class="plot">{_drawing(f'<polyline points="{points}" stroke="{INK}" stroke-width="2" stroke-linejoin="round"/>')}
+        {direction(change > 0, f"{percent(change)} in {len(closes)}d")}</div>
+        <div class="plot">{_drawing(line)}
         {labels}{_hover(tips)}</div>"""
     if forecast is None:
         return row + '<div class="zone"></div><div class="read">Not forecast yet</div>'
@@ -150,7 +161,7 @@ def _coin_row(series, forecast, typical_miss):
     return row + f"""<div class="zone">{_drawing(cone)}
         <span class="dot" style="left:88%;top:{end:.2f}%"></span></div>
         <div class="read"><b>{price(f.predicted_close)}</b>give or take {price(miss, like=f.predicted_close)}<br>
-        {chance:.0%} chance of {"up" if up else "down"}{conflict}</div>"""
+        {direction(up, f"{chance:.0%} chance {'up' if up else 'down'}")}{conflict}</div>"""
 
 
 def forecast_board(frame, batch, typical_miss, days):
@@ -214,16 +225,16 @@ def track_record(history):
                 continue
             height = max(abs(row.actual_return) * scale, 1)
             top = 50 - height if row.actual_return > 0 else 50
-            bars += f'<rect fill="{INK if row.correct else MISS}" {left} y="{top:.2f}" height="{height:.2f}"/>'
+            bars += f'<rect fill="{RIGHT if row.correct else WRONG}" {left} y="{top:.2f}" height="{height:.2f}"/>'
             tips.append(f"{short_day(date)}   said {said}, moved {percent(row.actual_return)}")
         scored = rows.correct.dropna()
-        bars += f'<line x1="0" x2="100" y1="50" y2="50" stroke="{MISS}"/>'
+        bars += f'<line x1="0" x2="100" y1="50" y2="50" stroke="{AXIS}"/>'
         html += f"""<div class="coin"><b>{escape(name(symbol))}</b>
             <span class="move">{int(scored.sum())} of {len(scored)} right</span></div>
             <div class="moves">{_drawing(bars)}{_hover(tips)}</div>"""
     note = f"Tallest bar is a {largest:.1%} move" if largest > 0 else ""
-    return f"""<p class="key"><span style="--swatch:var(--ink)">Right call</span>
-        <span style="--swatch:var(--miss)">Wrong call</span><span style="--swatch:var(--open)">Still open</span>{note}</p>
+    return f"""<p class="key"><span style="--swatch:var(--right)">Right call</span>
+        <span style="--swatch:var(--wrong)">Wrong call</span><span style="--swatch:var(--open)">Still open</span>{note}</p>
         <div class="record">{html}<div class="dates"><span>{short_day(days[0])}</span>
         <span>{short_day(days[-1])}</span></div></div>"""
 

@@ -4,9 +4,15 @@
 model says about the next close, how unsure it is, and whether it has earned
 any trust. Everything else can sit one click away.
 
-**One color rule.** Yellow means it has not happened yet. The open day is one
-yellow column that all three price lines run into, and open forecasts are
-yellow in the track record. Up and down are written in words, not red and green.
+**Each color has one meaning.** The open day is one yellow column that all
+three price lines run into.
+
+| Color | Means | Why |
+|---|---|---|
+| Green and red | The price rose or fell | The market convention people already know. An arrow or sign always comes with it, because red and green look alike to some readers |
+| Blue and orange | The call was right or wrong | A bar can point down and still be a right call, so green and red would mislead here. Blue and orange stay far apart in color-blind simulations |
+| Yellow | It has not happened yet | Stands out from everything already settled |
+| Grey | The simple guess the model is compared with | Context stays quiet |
 
 | Choice | Gain | Cost |
 |---|---|---|
@@ -17,7 +23,7 @@ yellow in the track record. Up and down are written in words, not red and green.
 
 **Where things live.** `src/dashboard.py` turns saved data into words and HTML.
 It reads no files and knows nothing about Streamlit, so tests call it directly.
-`app.py` handles buttons and page order. `dashboard.css` holds the look. The four
+`app.py` handles buttons and page order. `dashboard.css` holds the look. The
 drawing colors are repeated in Python because images cannot read page styles.
 
 The font is Familjen Grotesk (SIL Open Font License), stored in `static/` so

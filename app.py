@@ -83,7 +83,8 @@ def forecast_view(meta, frame, history):
     if (batch.reference_close != batch.symbol.map(closes)).any():
         st.warning("Binance has since revised a closing price. Saved forecasts keep the original.")
     st.html('<p class="note">Closing prices from Binance, in USDT. “Give or take” is the model’s average miss '
-            "when tested on 90 past days, so bigger misses are normal. “Down” includes no change. "
+            "when tested on 90 past days, so bigger misses are normal. A green line rose over the days shown and "
+            "a red one fell. “Down” includes no change. "
             "This is research, not trading advice.</p>")
 
 
