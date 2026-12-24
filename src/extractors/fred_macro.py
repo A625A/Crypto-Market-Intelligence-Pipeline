@@ -6,7 +6,6 @@ for the last two years so they can later be aligned by availability date,
 forward-filled, and merged with daily crypto data without revision leakage.
 """
 
-import json
 import logging
 import os
 import time
@@ -15,6 +14,8 @@ from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
+
+from src.storage import save
 
 
 logging.basicConfig(
@@ -183,7 +184,6 @@ def fetch_fred_series_observations(
 
 def extract_fred_macro(output_path: Path = RAW_PATH) -> dict:
     """Save a complete initial-release dataset, preserving old data on failure."""
-    output_path = Path(output_path)
     observation_start, observation_end = get_two_year_window()
 
     all_data = {
@@ -225,12 +225,7 @@ def extract_fred_macro(output_path: Path = RAW_PATH) -> dict:
             "Existing raw file was not changed."
         )
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path = output_path.with_suffix(output_path.suffix + ".tmp")
-
-    with open(temporary_path, "w", encoding="utf-8") as file:
-        json.dump(all_data, file, indent=2)
-    temporary_path.replace(output_path)
+    save(all_data, output_path)
 
     logger.info("Saved raw FRED macro data to %s", output_path)
     return all_data

@@ -5,7 +5,6 @@ This extracts daily price, market cap, and total volume for selected crypto
 assets so they can be merged with Binance OHLCV data later.
 """
 
-import json
 import logging
 import os
 import time
@@ -13,6 +12,8 @@ from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
+
+from src.storage import save
 
 logging.basicConfig(
     level=logging.INFO,
@@ -138,31 +139,22 @@ def fetch_coingecko_market_chart(coin_id: str, days: int = 365) -> dict:
     return data
 
 
-if __name__ == "__main__":
+def save_market_charts(path=RAW_PATH):
+    """Save every coin together. If one download fails, the old file stays."""
     all_data = {}
-    coin_items = list(COINS.items())
 
-    for index, (symbol, coin_id) in enumerate(coin_items):
-        try:
-            data = fetch_coingecko_market_chart(coin_id=coin_id, days=365)
+    for symbol, coin_id in COINS.items():
+        if all_data:
+            time.sleep(8)  # Stay under the Demo plan's rate limit.
 
-            all_data[symbol] = {
-                "coingecko_id": coin_id,
-                "data": data,
-            }
+        all_data[symbol] = {
+            "coingecko_id": coin_id,
+            "data": fetch_coingecko_market_chart(coin_id),
+        }
 
-        except (requests.RequestException, RuntimeError):
-            logger.exception("Failed to fetch CoinGecko data for %s", coin_id)
+    save(all_data, path)
+    logger.info("Saved raw CoinGecko market chart data to %s", path)
 
-        if index < len(coin_items) - 1:
-            time.sleep(8)
 
-    if not all_data:
-        raise RuntimeError("No CoinGecko data was fetched successfully.")
-
-    RAW_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-    with open(RAW_PATH, "w", encoding="utf-8") as file:
-        json.dump(all_data, file, indent=2)
-
-    logger.info("Saved raw CoinGecko market chart data to %s", RAW_PATH)
+if __name__ == "__main__":
+    save_market_charts()

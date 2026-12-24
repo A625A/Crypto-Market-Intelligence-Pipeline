@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.storage import save
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -154,33 +156,8 @@ def create_candle_features(
 
     feature_df = pd.concat(feature_frames, ignore_index=True)
 
-    feature_columns = [
-        "return_1d",
-        "return_3d",
-        "return_7d",
-        "return_14d",
-        "return_30d",
-        "log_return_1d",
-        "volatility_12d",
-        "volatility_24d",
-        "volatility_72d",
-        "sma_12d",
-        "sma_24d",
-        "sma_72d",
-        "ema_12d",
-        "ema_24d",
-        "ema_72d",
-        "high_low_range",
-        "open_close_range",
-        "body_size",
-        "upper_wick",
-        "lower_wick",
-        "volume_change_1d",
-        "volume_sma_24d",
-        "volume_zscore_24d",
-        "quote_volume_change_1d",
-        "trade_count_change_1d",
-    ]
+    # Whatever add_candle_features adds is a feature, so there is no second list to update.
+    feature_columns = [column for column in feature_df if column not in df]
     numeric_values = feature_df.select_dtypes(include="number").to_numpy()
     infinite_count = np.isinf(numeric_values).sum()
 
@@ -215,9 +192,7 @@ def create_candle_features(
 
     feature_df = feature_df[output_columns].reset_index(drop=True)
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    feature_df.to_parquet(output_path, index=False)
+    save(feature_df, output_path)
 
     logger.info("Created candle features: %s -> %s rows", original_rows, len(feature_df))
     logger.info("Saved candle features to %s", output_path)
