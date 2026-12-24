@@ -30,6 +30,12 @@ class Step(NamedTuple):
     why: str
 
 
+class Mark(NamedTuple):
+    """A table cell with a color: "right", "wrong" or "open"."""
+    css: str
+    text: str
+
+
 # Words
 
 def name(symbol):
@@ -74,7 +80,9 @@ def _listed(words):
     return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
 
 
-def headline(batch, cutoff):
+def headline(batch, cutoff, now):
+    if now >= cutoff + DAY:
+        return f"{cutoff:%A} has closed."
     if batch.empty:
         return f"No forecast yet for {cutoff:%A}\N{RIGHT SINGLE QUOTATION MARK}s close."
     calls = batch.set_index("symbol").direction
@@ -88,15 +96,28 @@ def headline(batch, cutoff):
     return "\n".join(sentences)
 
 
+def last_result(history):
+    """How the newest scored day went, in one sentence. Empty until something is scored."""
+    scored = history[history.status == "Evaluated"]
+    if scored.empty:
+        return ""
+    newest = scored[scored.target_at == scored.target_at.max()].set_index("symbol").correct
+    parts = [f"{word} on {_listed([name(s) for s in SYMBOLS if newest.get(s) == correct])}"
+             for word, correct in [("right", 1), ("wrong", 0)] if (newest == correct).any()]
+    return f"Last result, {day(scored.target_at.max() - DAY)}: {' and '.join(parts)}."
+
+
 # What to do now
 
 def next_step(meta, history, now):
     """The one action worth taking. Issuing comes before scoring because its window closes."""
     if meta is None:
-        return Step("refresh", "Get prices", "Downloads two years of daily prices from Binance.")
+        return Step("refresh", "Get prices",
+                    "First, download two years of daily prices from Binance. Then the model makes a "
+                    "forecast, and you come back after the close to see if it was right.")
     cutoff = pd.Timestamp(meta["cutoff"])
     if cutoff < now.normalize():
-        return Step("refresh", "Get latest prices", "A new day has closed since the last download.")
+        return Step("refresh", "Get latest prices", "Get the latest prices to catch up.")
     if not (history.cutoff == cutoff).any():
         return Step("issue", f"Make {cutoff:%A}\N{RIGHT SINGLE QUOTATION MARK}s forecast",
                     "Once saved, it can\N{RIGHT SINGLE QUOTATION MARK}t be changed.")
@@ -182,15 +203,17 @@ def forecast_board(frame, batch, typical_miss, days):
 
 
 def table(columns, rows, more=None, words=1):
-    """An HTML table. `rows` are (css_class, cells) and the first `words` columns hold text.
+    """An HTML table. The first `words` columns hold text and the rest hold numbers.
 
-    `more` folds the table behind that label.
+    A cell is a value, or a `Mark` to give it a color. `more` folds the table behind that label.
     """
-    align = [' class="word"' if i < words else "" for i in range(len(columns))]
-    head = "".join(f'<th scope="col"{a}>{escape(c)}</th>' for a, c in zip(align, columns))
-    body = "".join(f'<tr class="{css}">'
-                   + "".join(f"<td{a}>{escape(str(c))}</td>" for a, c in zip(align, cells)) + "</tr>"
-                   for css, cells in rows)
+    def cell(tag, i, value):
+        css = "word " * (i < words) + (value.css if isinstance(value, Mark) else "")
+        text = value.text if isinstance(value, Mark) else value
+        return f'<{tag} class="{css}">{escape(str(text))}</{tag[:2]}>'
+
+    head = "".join(cell('th scope="col"', i, c) for i, c in enumerate(columns))
+    body = "".join("<tr>" + "".join(cell("td", i, c) for i, c in enumerate(row)) + "</tr>" for row in rows)
     html = f'<div class="scroll"><table class="numbers"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
     return f'<details class="more"><summary>{escape(more)}</summary>{html}</details>' if more else html
 
@@ -198,8 +221,8 @@ def table(columns, rows, more=None, words=1):
 def forecast_table(batch):
     return table(
         ["Coin", "Last close", "Forecast close", "Expected change", "Chance of up"],
-        [("", [name(f.symbol), f"{f.reference_close:,.2f}", f"{f.predicted_close:,.2f}",
-               percent(f.expected_return, 2), f"{f.probability_up:.1%}"]) for f in batch.itertuples()],
+        [[name(f.symbol), f"{f.reference_close:,.2f}", f"{f.predicted_close:,.2f}",
+          percent(f.expected_return, 2), f"{f.probability_up:.1%}"] for f in batch.itertuples()],
         more="Exact numbers")
 
 
@@ -243,16 +266,32 @@ def track_record(history):
         <span>{short_day(days[-1])}</span></div></div>"""
 
 
+def _outcome(row, text):
+    return Mark("open" if row.status == "Pending" else "right" if row.correct else "wrong", text)
+
+
+def day_table(history, days):
+    """The newest days, one row each: was every call right, and how far did the price move?"""
+    symbols = [s for s in SYMBOLS if (history.symbol == s).any()]
+    rows = []
+    for target, batch in list(history.groupby("target_at"))[:-days - 1:-1]:
+        by_symbol = {r.symbol: r for r in batch.itertuples()}
+        rows.append([short_day(target - DAY)] + [
+            "" if r is None else _outcome(r, "Open" if r.status == "Pending" else percent(r.actual_return))
+            for r in map(by_symbol.get, symbols)])
+    return table(["Day", *map(name, symbols)], rows)
+
+
 def history_table(history, more=None):
     rows = []
     for r in history.itertuples():
         waiting = r.status == "Pending"
-        rows.append(("wait" if waiting else "", [
+        rows.append([
             short_day(r.target_at - DAY), name(r.symbol), "Up" if r.direction == "Up" else "Down",
-            "Open" if waiting else "Right" if r.correct else "Wrong",
+            _outcome(r, "Open" if waiting else "Right" if r.correct else "Wrong"),
             "" if waiting else percent(r.actual_return), price(r.predicted_close),
             "" if waiting else price(r.actual_close),
-            "" if waiting else price(r.price_error, like=r.actual_close)]))
+            "" if waiting else price(r.price_error, like=r.actual_close)])
     return table(["Day", "Coin", "Said", "Call", "Moved", "Forecast", "Close", "Off by"], rows, more, words=4)
 
 

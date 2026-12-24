@@ -22,6 +22,16 @@ three price lines run into.
 | Move size shows even before a forecast is made | The risk is visible as soon as prices are in | One more line in a small space |
 | Hand-drawn SVG instead of Plotly | The lines can run into the shared column, with one less dependency | We own about 60 lines of drawing code and have no zoom |
 
+**Second pass, 24 December.** Using the page showed what the first bet missed: the
+payoff of a daily forecast is finding out if it was right.
+
+| Change | Gain | Cost |
+|---|---|---|
+| The last result sits under the headline | You see how yesterday went without changing tabs | One more line at the top |
+| Track record has one row per day, not one per forecast | Two weeks fit in 14 rows, and the table fits on a phone | Forecast and closing prices moved into the folded list |
+| Once a day closes, the headline says so | The page never presents an old forecast as current | None |
+| Explanations moved into "How to read this page" | Less text on every visit | A first-time reader has to open it |
+
 **Where things live.** `src/dashboard.py` turns saved data into words and HTML.
 It reads no files and knows nothing about Streamlit, so tests call it directly.
 `app.py` handles buttons and page order. `dashboard.css` holds the look. The
