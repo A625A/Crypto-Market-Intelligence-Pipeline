@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.storage import save
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -201,9 +203,7 @@ def clean_coingecko_market_chart(
     if df.empty:
         raise RuntimeError("No rows left after cleaning CoinGecko data.")
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    df.to_csv(output_path, index=False)
+    save(df, output_path)
 
     logger.info("Cleaned rows: %s -> %s", original_rows, len(df))
     logger.info("Saved cleaned CoinGecko data to %s", output_path)

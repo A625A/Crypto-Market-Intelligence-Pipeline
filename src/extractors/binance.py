@@ -13,10 +13,11 @@
 import logging
 import time
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import pandas as pd
 import requests
+
+from src.storage import save
 
 logging.basicConfig(
     level=logging.INFO,
@@ -113,11 +114,7 @@ def save_daily_csv(path=RAW_PATH):
     logger.info("Dataset shape: %s", ohlcv_df.shape)
     logger.info("Rows per symbol:\n%s", ohlcv_df["symbol"].value_counts())
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=path.parent) as temp:
-        staged = Path(temp) / path.name
-        ohlcv_df.to_csv(staged, index=False)
-        staged.replace(path)
+    save(ohlcv_df, path)
     logger.info("Saved OHLCV data to %s", path)
 
 

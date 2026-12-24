@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.storage import save
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -33,9 +35,9 @@ def add_market_features(group: pd.DataFrame) -> pd.DataFrame:
     total_volume = group["coingecko_total_volume_usd"]
 
     group["market_cap_usd"] = market_cap
-    group["total_volume_usd"] = total_volume
-
     group["market_cap_change_1d"] = market_cap.pct_change(1)
+
+    group["total_volume_usd"] = total_volume
     group["total_volume_change_1d"] = total_volume.pct_change(1)
 
     group["volume_to_market_cap"] = total_volume / market_cap.replace(0, pd.NA)
@@ -138,14 +140,8 @@ def create_market_features(
 
     feature_df = pd.concat(feature_frames, ignore_index=True)
 
-    feature_columns = [
-        "market_cap_usd",
-        "market_cap_change_1d",
-        "total_volume_usd",
-        "total_volume_change_1d",
-        "volume_to_market_cap",
-        "estimated_circulating_supply",
-    ]
+    # Whatever add_market_features adds is a feature, so there is no second list to update.
+    feature_columns = [column for column in feature_df if column not in df]
 
     numeric_values = feature_df.select_dtypes(include="number").to_numpy()
     infinite_count = np.isinf(numeric_values).sum()
@@ -175,9 +171,7 @@ def create_market_features(
 
     feature_df = feature_df[output_columns].reset_index(drop=True)
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    feature_df.to_parquet(output_path, index=False)
+    save(feature_df, output_path)
 
     logger.info(
         "Created market features: %s -> %s rows",
