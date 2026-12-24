@@ -70,3 +70,27 @@ python -m src.direction_signal
 ```
 
 A new download covers different days, so the numbers will differ slightly.
+
+# Second test: old news from a public archive
+
+## Plan, written before looking at any result · 2026-12-24
+
+Andy asked why old news couldn't replace the wait. It can. What a fair test needs
+is proof that an article was out that day, not that we downloaded it ourselves.
+
+- **Source:** the [GDELT Project](https://www.gdeltproject.org/), a free archive
+  that scans online news worldwide every 15 minutes and stamps each article with
+  the time it was seen. Nobody has to trust a publisher's own date.
+- **What matters most:** a day's row may only hold articles seen by the end of
+  that UTC day.
+- **Signal:** two numbers for the whole crypto market, compared with the average
+  of the 7 days before: the tone of crypto articles, and their share of all
+  articles. In words: is the news better, or louder, than usual?
+- **Which articles:** those GDELT tags `ECON_BITCOIN`. Articles naming ethereum
+  or solana in their link are too few for separate numbers (0 to 10 a day in a
+  sample of six days, checked before any scoring).
+- **Everything else is unchanged:** same model, days, score, pass rule and
+  held-out period as above.
+- **Second try, higher bar for belief:** each extra signal tried on the same days
+  raises the chance of a lucky pass. A pass here would be a reason to run the
+  final test on the held-out days, not a proven edge.
