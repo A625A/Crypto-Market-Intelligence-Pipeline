@@ -82,7 +82,7 @@ button[data-testid="stTab"] p, [role="tab"] p {font-size:1.0625rem}
 .right::before,.wrong::before {margin-right:.3rem; font-weight:700}
 .right::before {content:"✓"; color:var(--right)} .wrong::before {content:"✗"; color:var(--wrong)}
 .note .right,.note .wrong {margin-right:.75rem}
-.terms {display:grid; grid-template-columns:max-content 1fr; gap:.375rem 1.25rem; margin:.25rem 0 0; padding:0;
+dl.terms {display:grid; grid-template-columns:max-content 1fr; gap:.375rem 1.25rem; margin:.25rem 0 0; padding:0;
   max-width:80ch; font-size:.9375rem; line-height:1.5}
 dl.terms > * {margin:0; padding:0} .terms dt {font-weight:600} .terms dd {color:var(--soft)}
 details.more {margin-top:.25rem}
@@ -102,6 +102,6 @@ details.more summary:focus-visible {outline:2px solid var(--ink); outline-offset
   .record {grid-template-columns:1fr; row-gap:.25rem} .record .dates {grid-column:1}
   .record .moves {height:80px; margin-bottom:.75rem}
   .versus {grid-template-columns:1fr}
-  .terms {grid-template-columns:1fr; gap:0} dl.terms > dd {margin-bottom:.625rem}
+  dl.terms {grid-template-columns:1fr; gap:0} dl.terms > dd {margin-bottom:.625rem}
   .numbers :is(th,td) {padding:.5rem .4rem}
 }
