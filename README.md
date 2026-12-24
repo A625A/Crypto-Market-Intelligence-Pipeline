@@ -77,7 +77,7 @@ Close the app before copying it for local backup. No scheduler runs.
 
 See the [market](docs/contracts/market.md) and [forecast](docs/contracts/forecasts.md)
 contracts, [decision](docs/adr/0002-local-daily-forecasts.md),
-[research protocol](docs/evaluation/protocol.md), [Fear & Greed and news test](docs/evaluation/direction-signals.md), [longer history test](docs/evaluation/longer-history.md), [bet less test](docs/evaluation/bet-less.md), [final exam](docs/evaluation/final-exam.md), [source review](docs/data-feasibility.md)
+[research protocol](docs/evaluation/protocol.md), [Fear & Greed and news test](docs/evaluation/direction-signals.md), [longer history test](docs/evaluation/longer-history.md), [buying pressure test](docs/evaluation/buying-pressure.md), [bet less test](docs/evaluation/bet-less.md), [final exam](docs/evaluation/final-exam.md), [source review](docs/data-feasibility.md)
 and [dashboard design](docs/dashboard.md).
 
 ## Pipeline at a Glance
