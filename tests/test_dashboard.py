@@ -1,3 +1,4 @@
+import tomllib
 from pathlib import Path
 
 import pandas as pd
@@ -5,8 +6,8 @@ import pytest
 import requests
 from streamlit.testing.v1 import AppTest
 
+from src import charts, ledger, market
 from src import dashboard as ui
-from src import ledger, market
 
 APP = str(Path(__file__).parents[1] / "app.py")
 CUTOFF = pd.Timestamp("2026-01-02", tz="UTC")
@@ -42,6 +43,11 @@ def frame():
     }) for symbol in market.SYMBOLS], ignore_index=True)
 
 
+@pytest.fixture
+def candles(frame):
+    return frame.assign(open=frame.close - 1, high=frame.close + 2, low=frame.close - 2)
+
+
 def page(app):
     return " ".join(block.proto.body for block in app.get("html"))
 
@@ -53,38 +59,9 @@ def test_dashboard_starts_without_network_or_training(tmp_path, monkeypatch):
     monkeypatch.setattr(market, "load_market", no_snapshot)
     app = AppTest.from_file(APP).run(timeout=15)
     assert not app.exception
-    assert [tab.label for tab in app.tabs] == ["Forecast", "Track record", "Model check"]
+    assert [tab.label for tab in app.tabs] == ["Forecast", "Evaluation", "Data"]
     assert [button.label for button in app.button] == ["Get prices"]
-    assert "No forecasts yet." in page(app)
-
-
-def test_track_record_filters_by_coin(history, monkeypatch):
-    monkeypatch.setattr(ledger, "history", lambda: history)
-    monkeypatch.setattr(ledger, "latest_report", lambda: None)
-    monkeypatch.setattr(market, "load_market", no_snapshot)
-    app = AppTest.from_file(APP).run(timeout=15)
-    assert not app.exception
-    assert "1 of 1 calls right." in page(app)
-    app.segmented_control[0].set_value("SOLUSDT").run()
-    assert not app.exception
-    assert "Nothing scored yet." in page(app)
-    assert "<b>Bitcoin</b>" not in page(app)
-
-
-def test_forecast_page_offers_no_button_once_today_is_saved(history, frame, monkeypatch):
-    today = pd.Timestamp.now(tz="UTC").normalize()
-    shift = today - CUTOFF
-    for column in ["cutoff", "target_at"]:
-        history[column] += shift
-    frame["open_time"] += shift
-    meta = {"cutoff": today.isoformat(), "refreshed_at": today.isoformat(), "silver_rows": 120}
-    monkeypatch.setattr(ledger, "history", lambda: history)
-    monkeypatch.setattr(ledger, "latest_report", lambda: None)
-    monkeypatch.setattr(market, "load_market", lambda: (meta, frame))
-    app = AppTest.from_file(APP).run(timeout=15)
-    assert not app.exception
-    assert "Bitcoin leans up.\nSolana leans down." in page(app)
-    assert [button.label for button in app.button] == ["Get prices again"]
+    assert "Nothing to evaluate yet." in page(app)
 
 
 def test_next_step_walks_through_the_day(history):
@@ -97,34 +74,8 @@ def test_next_step_walks_through_the_day(history):
     # Issuing first: yesterday can be scored any time, today's window closes.
     assert ui.next_step(meta, earlier, now).action == "issue"
     both = pd.concat([history[history.cutoff == CUTOFF], earlier])
-    assert ui.next_step(meta, both, now).label == "Score 1 finished forecast"
+    assert ui.next_step(meta, both, now).label == "Score 1 forecast"
     assert ui.next_step(meta, history, now).action is None
-
-
-def test_headline_names_each_lean(history):
-    batch = history[history.cutoff == CUTOFF]
-    assert ui.headline(batch, CUTOFF, CUTOFF) == "Bitcoin leans up.\nSolana leans down."
-    assert ui.headline(batch.iloc[:0], CUTOFF, CUTOFF) == "No forecast yet for Friday’s close."
-
-
-def test_headline_stops_forecasting_a_day_that_has_closed(history):
-    assert ui.headline(history, CUTOFF, CUTOFF + market.DAY) == "Friday has closed."
-
-
-def test_last_result_sums_up_the_newest_scored_day(history):
-    assert ui.last_result(history) == "Last result, Thursday 1 January: right on Bitcoin."
-    missed = history[history.status == "Evaluated"].assign(symbol="ETHUSDT", correct=0)
-    both = pd.concat([history, missed])
-    assert ui.last_result(both).endswith("right on Bitcoin and wrong on Ethereum.")
-    assert ui.last_result(history[history.status == "Pending"]) == ""
-
-
-def test_day_table_has_one_row_per_day_newest_first(history):
-    html = ui.day_table(history, days=14)
-    assert html.count("<tr>") == 3  # Header, 2 January, 1 January.
-    assert html.index("Fri 2 Jan") < html.index("Thu 1 Jan")
-    assert html.count('class="open"') == 2 and html.count('class="right"') == 1
-    assert "Thu 1 Jan" not in ui.day_table(history, days=1)
 
 
 def test_failed_download_explains_itself(monkeypatch, history):
@@ -141,44 +92,85 @@ def test_failed_download_explains_itself(monkeypatch, history):
     assert "Max retries" not in app.error[0].value
 
 
-def test_board_shows_each_forecast_and_flags_disagreement(history, frame):
-    html = ui.forecast_board(frame, history[history.cutoff == CUTOFF], {"BTCUSDT": .02, "SOLUSDT": .02}, 30)
-    assert "Friday 2 January" in html and "6:00 PM close" in html
-    assert "▲ 60% chance up" in html and "▼ 60% chance down" in html
-    assert html.count("Its price model disagrees") == 1  # Solana: leans down, price estimate up.
-    assert html.count("Not forecast yet") == 1           # Ethereum
-    assert html.count("data-tip") == 30 * len(market.SYMBOLS)
+def test_streamlit_theme_matches_the_dashboard_colors():
+    config = tomllib.loads((Path(APP).parent / ".streamlit" / "config.toml").read_text())
+    assert config["theme"]["backgroundColor"] == ui.COLORS["page"]
+    assert config["theme"]["textColor"] == ui.COLORS["ink"]
 
 
-def test_track_record_handles_open_and_missing_days(history):
-    html = ui.track_record(history)
-    assert "1 of 1 right" in html and "0 of 0 right" in html
-    assert "said up, moved +1.0%" in html and "no forecast" in html
-    assert "said down, waiting" in ui.track_record(history[history.status == "Pending"])
+def test_whole_page_draws_once_today_is_saved(history, frame, candles, monkeypatch):
+    shift = pd.Timestamp.now(tz="UTC").normalize() - CUTOFF
+    today = CUTOFF + shift
+    for column in ["cutoff", "target_at"]:
+        history[column] += shift
+    history["issued_at"] = history.cutoff
+    frame["open_time"] += shift
+    candles["open_time"] += shift
+    model = dict(model="Logistic + Ridge", n=270, accuracy=.55, brier=.25, log_loss=.69, mae=.02, rmse=.03)
+    report = dict(metrics=[model], by_symbol={s: [model] for s in market.SYMBOLS}, folds=[], sklearn_version="1",
+                  training_count=100, training_start="2024-01-01", training_end="2026-01-01")
+    meta = {"cutoff": today.isoformat(), "refreshed_at": today.isoformat(), "silver_rows": 120, "snapshot_id": "abc"}
+    monkeypatch.setattr(ledger, "history", lambda: history)
+    monkeypatch.setattr(ledger, "latest_report", lambda: report)
+    monkeypatch.setattr(market, "load_market", lambda: (meta, frame))
+    monkeypatch.setattr(market, "load_candles", lambda meta: candles)
+    app = AppTest.from_file(APP).run(timeout=30)
+    assert not app.exception
+    assert [button.label for button in app.button] == ["Get prices again"]
+    assert "Charts appear after 10 scored days." in page(app)
 
 
-def test_verdict_does_not_call_a_hair_a_win():
-    level = dict(right=.556, guess_right=.537, miss=.02084, guess_miss=.02096)
-    assert ui.verdict(level) == "Against a simple guess, level on direction and price."
-    assert "ahead on direction and behind on price" in ui.verdict(
-        dict(right=.6, guess_right=.5, miss=.03, guess_miss=.02))
+def test_forecast_table_shows_each_call_and_its_record(history, frame):
+    html = ui.forecast_table(frame, history, history[history.cutoff == CUTOFF], {"BTCUSDT": .02, "SOLUSDT": .02})
+    assert "Forecast for the Fri 02 Jan close" in html
+    assert html.count("▲ Up") == 1 and html.count("▼ Down") == 1 and html.count("None yet") == 1
+    assert "60.0%" in html and "40.0%" in html
+    assert "100% of 1" in html and '<span class="right">Right</span> +1.00%' in html
 
 
-def test_tables_escape_text():
-    assert "<script>" not in ui.table(["A"], [["<script>"]])
+def test_models_that_disagree_are_named(history):
+    batch = history[history.cutoff == CUTOFF]
+    assert ui.disagreements(batch).startswith("SOL:")  # Leans down while its price estimate is up.
+    assert ui.disagreements(batch[batch.symbol == "BTCUSDT"]) == ""
 
 
-def test_board_shows_each_coins_move_size_even_before_a_forecast(history, frame):
-    frame.loc[frame.symbol == "SOLUSDT", "return_1d"] = -.034
-    for batch in [history.iloc[:0], history[history.status == "Pending"]]:
-        html = ui.forecast_board(frame, batch, {}, 30)
-        assert html.count("Mid move, ±1.0%") == 2
-        assert html.count("Mid move, ±3.4%") == 1
-
-
-def test_board_says_bet_less_only_on_a_high_move(history, frame):
+def test_expected_move_shows_before_a_forecast_and_warns_only_when_high(history, frame):
     last_week = frame.symbol.eq("BTCUSDT") & (frame.open_time >= CUTOFF - pd.Timedelta(days=7))
     frame.loc[last_week, "return_1d"] = .05
-    html = ui.forecast_board(frame, history.iloc[:0], {}, 30)
-    assert "High move, ±5.0%, bet&nbsp;less" in html
-    assert html.count("bet&nbsp;less") == 1
+    html = ui.forecast_table(frame, history, history.iloc[:0], {})
+    assert "±5.0% high, bet less" in html
+    assert html.count("bet less") == 1 and html.count("±1.0% mid") == 2
+
+
+def test_hit_range_narrows_with_more_calls():
+    assert ui.hit_range(.5, 10) == "24% to 76%"
+    assert ui.hit_range(.5, 1000) == "47% to 53%"
+
+
+def test_live_benchmarks_score_the_simple_guesses():
+    days = pd.DataFrame({"actual_return": [.01, .02, .03, -.02]})
+    same, coin_flip, zero = ui.live_benchmarks(days)
+    assert same["accuracy"] == .75
+    assert coin_flip["brier"] == .25
+    assert zero["mae"] == pytest.approx(.02)
+
+
+def test_ledger_table_names_each_result(history):
+    table = ui.ledger_table(history.assign(issued_at=history.cutoff))
+    assert table.Result.tolist() == ["Open", "Open", "Right"]
+    assert table.Said.tolist() == ["Up", "Down", "Up"]
+
+
+def test_candles_and_calls_share_the_same_days(history, candles):
+    coin = candles[candles.symbol == "BTCUSDT"]
+    forecast = next(history[history.cutoff == CUTOFF].itertuples())
+    price = charts.price_chart(coin, forecast, .02).to_dict()
+    calls = charts.call_chart(history[history.symbol == "BTCUSDT"], coin.open_time.iloc[0], CUTOFF).to_dict()
+    assert price["layer"][0]["encoding"]["x"]["scale"] == calls["layer"][0]["encoding"]["x"]["scale"]
+
+
+def test_skill_rises_when_the_probabilities_beat_a_coin_flip():
+    days = pd.date_range("2026-01-01", periods=3, tz="UTC")
+    chart = charts.skill_chart(pd.DataFrame({"cutoff": days, "brier": [.2, .2, .3]}))
+    gains = [row["gain"] for rows in chart.to_dict()["datasets"].values() for row in rows if "gain" in row]
+    assert gains == pytest.approx([.05, .10, .05])

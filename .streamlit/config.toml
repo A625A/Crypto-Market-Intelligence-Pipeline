@@ -10,16 +10,32 @@ gatherUsageStats = false
 toolbarMode = "minimal"
 
 [theme]
-base = "light"
-font = "Familjen Grotesk, sans-serif"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f1f3f7"
-textColor = "#14213d"
-primaryColor = "#14213d"
-borderColor = "#cdd3de"
-baseRadius = "0.375rem"
+base = "dark"
+baseFontSize = 14
+font = "IBM Plex Sans, sans-serif"
+backgroundColor = "#131415"
+secondaryBackgroundColor = "#1d1f21"
+textColor = "#d9dbde"
+primaryColor = "#d9dbde"
+borderColor = "#35383c"
+baseRadius = "2px"
 
 [[theme.fontFaces]]
-family = "Familjen Grotesk"
-url = "app/static/familjen-grotesk.woff2"
-weight = "400 700"
+family = "IBM Plex Sans"
+url = "app/static/ibm-plex-sans-latin-400-normal.woff2"
+weight = 400
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans"
+url = "app/static/ibm-plex-sans-latin-600-normal.woff2"
+weight = 600
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans Condensed"
+url = "app/static/ibm-plex-sans-condensed-latin-400-normal.woff2"
+weight = 400
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans Condensed"
+url = "app/static/ibm-plex-sans-condensed-latin-600-normal.woff2"
+weight = 600

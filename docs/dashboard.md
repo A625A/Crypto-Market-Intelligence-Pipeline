@@ -1,41 +1,55 @@
 # Dashboard design
 
-**The bet, written first.** What matters most is seeing at a glance what the
-model says about the next close, how unsure it is, and whether it has earned
-any trust. Everything else can sit one click away.
+**The bet, written first.** This is a research monitor for a daily forecast. What
+matters most is comparing three coins at a glance and checking whether the model
+deserves any trust. So the page is built from aligned numbers and charts with real
+axes, the way trading and research tools are, not from big headlines.
 
-**Each color has one meaning.** The open day is one yellow column that all
-three price lines run into.
+**What it borrows, and from where**
 
-| Color | Means | Why |
+| Borrowed | From | Why |
 |---|---|---|
-| Green and red | The price rose or fell | The market convention people already know. An arrow or sign always comes with it, because red and green look alike to some readers |
-| Blue and orange | The call was right or wrong | A bar can point down and still be a right call, so green and red would mislead here. Blue and orange stay far apart in color-blind simulations |
-| Yellow | It has not happened yet | Stands out from everything already settled |
-| Grey | The simple guess the model is compared with | Context stays quiet |
+| Coins as rows, numbers lined up on the right | Trading watchlists | You compare down a column, not across three cards |
+| Daily candles with the price scale on the right | Trading platforms | Shows each day's range, not only its close |
+| A lower pane on the same dates as the candles | Trading platforms | You see what the price did on the days the model was right or wrong |
+| Sample size, 95% range and simple guesses beside every score | Quant research reports | A hit rate alone says nothing about luck |
+| Reliability and running gain over a coin flip | Forecast evaluation | Tests the probabilities, not only the calls |
+
+**Each color has one meaning.** Everything else is grey.
+
+| Color | Means |
+|---|---|
+| Green and red | The price rose or fell. In the tables, a sign or arrow always comes with it |
+| Blue and orange | The call was right or wrong |
+| Yellow | It has not happened yet |
+
+**Trade-offs**
 
 | Choice | Gain | Cost |
 |---|---|---|
-| One button showing the next step | No guessing which of three to press | Downloading again on demand moves to Model check |
-| The cone is the average miss from the 90-day replay | The forecast never looks more certain than it is | It is a typical miss, not a probability range. Bigger misses are normal |
-| "Level" when direction is within 3 points or price error within 5% | A tiny gap is not reported as a win | The cutoffs are judgment calls, not a significance test |
-| Move size shows even before a forecast is made | The risk is visible as soon as prices are in | One more line in a small space |
-| Hand-drawn SVG instead of Plotly | The lines can run into the shared column, with one less dependency | We own about 60 lines of drawing code and have no zoom |
+| Small type and tight rows | Everything for the day fits on one laptop screen | It asks more of a first-time reader, so terms are under Definitions |
+| Altair charts, which come with Streamlit | Real axes and hover values, and no drawing code of our own | Less control than hand-drawn SVG |
+| The sortable Streamlit table for saved forecasts | Sorting, search and CSV download for free | Its look can't be changed much |
+| On a phone, tables scroll sideways with the coin fixed | The call and chance show first, and nothing is removed | Some columns need a swipe |
+| The grey 95% ranges treat calls as independent | A simple check that readers know | Coins move together, so the true range is wider |
 
-**Second pass, 24 December.** Using the page showed what the first bet missed: the
-payoff of a daily forecast is finding out if it was right.
+**What the earlier versions got wrong.** The first design bet on one clear headline
+and lots of space. That is a good bet for a consumer app. For a research tool it
+hid the numbers a reader would question first: how many calls, against what, and
+could it be luck.
 
-| Change | Gain | Cost |
-|---|---|---|
-| The last result sits under the headline | You see how yesterday went without changing tabs | One more line at the top |
-| Track record has one row per day, not one per forecast | Two weeks fit in 14 rows, and the table fits on a phone | Forecast and closing prices moved into the folded list |
-| Once a day closes, the headline says so | The page never presents an old forecast as current | None |
-| Explanations moved into "How to read this page" | Less text on every visit | A first-time reader has to open it |
+**Where things live**
 
-**Where things live.** `src/dashboard.py` turns saved data into words and HTML.
-It reads no files and knows nothing about Streamlit, so tests call it directly.
-`app.py` handles buttons and page order. `dashboard.css` holds the look. The
-drawing colors are repeated in Python because images cannot read page styles.
+| File | Job |
+|---|---|
+| `src/dashboard.py` | Data to words, tables and scores. No files, no Streamlit |
+| `src/charts.py` | Data to charts. Axes, fonts and marks stay in here |
+| `app.py` | Buttons and what goes where |
+| `dashboard.css` | Spacing and type |
 
-The font is Familjen Grotesk (SIL Open Font License), stored in `static/` so
-the app works offline.
+Every color is written once, in `COLORS` in `src/dashboard.py`. Streamlit reads its
+own theme from `.streamlit/config.toml`, so the page and text colors are repeated
+there, and a test fails if they stop matching.
+
+The fonts are IBM Plex Sans and its condensed width (SIL Open Font License), stored
+in `static/` so the app works offline.

@@ -63,9 +63,9 @@ The Forecast page shows one button at a time, the next step for the day.
    the target closes this evening. After 18:00 refresh first for tomorrow's
    target. A repeat preserves the first issue time, values and validation.
    The horizon runs from actual issuance to the target close.
-3. **Score finished forecasts** from earlier days. Track record shows every
-   call against the real move.
-4. Open Model check. The [historical comparison](docs/evaluation/results.md)
+3. **Score finished forecasts** from earlier days. Data lists every
+   call beside the actual close.
+4. Open Evaluation. The [historical comparison](docs/evaluation/results.md)
    and live scores answer different questions. A model may trail a benchmark.
 
 The dashboard reads only local products. Refresh preserves Binance responses
