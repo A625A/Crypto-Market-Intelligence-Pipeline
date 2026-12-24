@@ -84,7 +84,7 @@ def score_signal(prices: pd.DataFrame, signal: pd.DataFrame) -> SignalScore:
     error_with = (result["with"] - result["up"]) ** 2
     # The coins move together, so each day counts once.
     daily_gain = (error_without - error_with).groupby(result["open_time"]).mean()
-    low, high = _range_of_mean(daily_gain.to_numpy())
+    low, high = range_of_mean(daily_gain.to_numpy())
     return SignalScore(
         helps=bool(low > 0 and error_with.mean() < 0.25),
         days=len(daily_gain),
@@ -105,7 +105,7 @@ def _chances(train, test, columns):
     return model.predict_proba(test[columns])[:, 1]
 
 
-def _range_of_mean(values):
+def range_of_mean(values):
     """95% range from resampling two-week blocks, since nearby days are alike."""
     rng = np.random.default_rng(0)
     count = int(np.ceil(len(values) / BLOCK_DAYS))
