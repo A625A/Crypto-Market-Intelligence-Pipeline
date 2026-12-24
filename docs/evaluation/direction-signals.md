@@ -52,10 +52,8 @@ The saved articles come from two downloads and were published on 2026-09-27 to
 09-29 and 2026-10-02 to 10-04. The test needs more than 270 days of training
 history, and all of these days fall in the held-out period.
 
-Old articles cannot fill the gap, because a forecast may only use news we can
-show we had that day ([ADR 0001](../adr/0001-separate-predictive-and-exploratory-news.md)).
-So the history has to be collected daily from now on. `score_signal` can judge
-it later by the same rules, once the final test is done and `HOLDOUT_START` moves.
+We first concluded that the history had to be collected day by day. That was
+wrong: an outside archive can prove what was out on a past day.
 
 ## Was the plan right?
 
@@ -107,8 +105,8 @@ and the forecast loses to always saying 50%, so news fails both parts of the rul
 
 **News seems to follow the price more than lead it.** The tone of a day's news is linked more
 to Bitcoin's move the day before (correlation 0.14) than to the same day's
-(0.02). The loudest day in the table, 2026-02-06, came right after Bitcoin's
-largest fall in this period.
+(0.02). The biggest jump in crypto news, on 2026-02-06, came right after
+Bitcoin's largest fall in this period.
 
 ## Is the data sound?
 
