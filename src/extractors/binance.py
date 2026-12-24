@@ -13,6 +13,8 @@
 import logging
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import pandas as pd
 import requests
 
@@ -26,11 +28,13 @@ logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RAW_PATH = PROJECT_ROOT / "data/raw/binance_ohlcv_raw.csv"
+API = "https://api.binance.com/api/v3"
+SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
 
 
 def fetch_binance_ohlcv(symbol, interval="1d", limit=730):
 
-    url = "https://api.binance.com/api/v3/klines"
+    url = f"{API}/klines"
     params = {
         "symbol": symbol,
         "interval": interval,
@@ -42,7 +46,11 @@ def fetch_binance_ohlcv(symbol, interval="1d", limit=730):
     response = requests.get(url, params=params, timeout=10)
     response.raise_for_status()
 
-    data = response.json()
+    return parse_klines(response.json(), symbol)
+
+
+def parse_klines(data, symbol):
+    """Decode a public spot response, whether freshly fetched or archived."""
 
     df = pd.DataFrame(
         data,
@@ -86,30 +94,32 @@ def fetch_binance_ohlcv(symbol, interval="1d", limit=730):
     return df
 
 
-if __name__ == "__main__":
-    symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
-
+def save_daily_csv(path=RAW_PATH):
+    """Publish the legacy CSV only after every request has succeeded."""
     all_data = []
 
-    for symbol in symbols:
-        try:
-            df = fetch_binance_ohlcv(symbol, interval="1d", limit=730)
-            all_data.append(df)
-            time.sleep(0.2)
-
-        except requests.RequestException:
-            logger.exception("Failed to fetch OHLCV data for %s", symbol)
-
-    if not all_data:
-        raise RuntimeError("No OHLCV data was fetched successfully")
+    for symbol in SYMBOLS:
+        # A request spanning midnight may contain the still-open prior candle.
+        captured_at = pd.Timestamp.now(tz="UTC")
+        df = fetch_binance_ohlcv(symbol, interval="1d", limit=730)
+        if len(df) != 730 or df.open_time.duplicated().any():
+            raise ValueError(f"{symbol}: incomplete daily history")
+        df["captured_at"] = captured_at
+        all_data.append(df)
+        time.sleep(0.2)
 
     ohlcv_df = pd.concat(all_data, ignore_index=True)
 
     logger.info("Dataset shape: %s", ohlcv_df.shape)
     logger.info("Rows per symbol:\n%s", ohlcv_df["symbol"].value_counts())
 
-    RAW_PATH.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as temp:
+        staged = Path(temp) / path.name
+        ohlcv_df.to_csv(staged, index=False)
+        staged.replace(path)
+    logger.info("Saved OHLCV data to %s", path)
 
-    ohlcv_df.to_csv(RAW_PATH, index=False)
 
-    logger.info("Saved OHLCV data to %s", RAW_PATH)
+if __name__ == "__main__":
+    save_daily_csv()

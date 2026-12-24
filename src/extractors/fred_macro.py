@@ -190,6 +190,7 @@ def extract_fred_macro(output_path: Path = RAW_PATH) -> dict:
         "metadata": {
             "observation_start": observation_start,
             "observation_end": observation_end,
+            "cutoff_utc": observation_end,
         },
         "series": {},
     }

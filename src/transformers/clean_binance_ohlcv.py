@@ -57,14 +57,23 @@ def clean_binance_ohlcv(raw_path=RAW_PATH, output_path=CLEAN_PATH) -> pd.DataFra
     df["symbol"] = df["symbol"].astype("string").str.strip().str.upper()
     df["symbol"] = df["symbol"].replace("", pd.NA)
 
-    df["open_time"] = pd.to_datetime(df["open_time"], utc=True, errors="coerce")
-    df["close_time"] = pd.to_datetime(df["close_time"], utc=True, errors="coerce")
+    df["open_time"] = pd.to_datetime(df["open_time"], utc=True, format="mixed", errors="coerce")
+    df["close_time"] = pd.to_datetime(df["close_time"], utc=True, format="mixed", errors="coerce")
 
     now_utc = pd.Timestamp.now(tz="UTC")
 
     before_incomplete = len(df)
 
-    df = df[df["close_time"] <= now_utc].copy()
+    complete = df["close_time"] < now_utc
+    if "captured_at" in df:
+        captured = pd.to_datetime(df.pop("captured_at"), utc=True, format="ISO8601", errors="raise")
+        complete &= df["close_time"] < captured
+    else:
+        # Older unbounded kline requests included the still-open last candle.
+        # Without a capture time, only a subsequent candle proves closure.
+        last = df.groupby("symbol")["open_time"].transform("max")
+        complete &= df["close_time"] <= last
+    df = df[complete].copy()
 
     logger.info(
         "Dropped %s incomplete candles",

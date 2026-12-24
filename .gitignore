@@ -23,6 +23,8 @@ __pycache__/
 .idea/
 .vscode/
 
-#
-CONTEXT.md
-AGENTS.md
+# Local evidence, machine-specific notes and private learning assessments
+/output/playwright/
+/.playwright-cli/
+/docs/LEARNING.md
+/.scratch/private/

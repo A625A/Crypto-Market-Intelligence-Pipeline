@@ -3,6 +3,13 @@ Validate and clean raw CoinGecko market chart data.
 
 This module aligns daily price, market cap, and total volume records by
 timestamp before saving analysis-ready market features.
+
+CoinGecko stamps a daily point at the 00:00 UTC that ends the day, while Binance
+labels a candle by the 00:00 UTC that starts it. The value stamped 2 January is
+therefore saved as 1 January, next to the Binance close it matches.
+
+A few points are recorded late and can contain next-day prices. Rows whose
+price is not close to that day's Binance close are dropped to avoid leakage.
 """
 
 import json
@@ -23,6 +30,10 @@ logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RAW_PATH = PROJECT_ROOT / "data/raw/coingecko_market_chart_raw.json"
 CLEAN_PATH = PROJECT_ROOT / "data/processed/coingecko_market_chart_clean.csv"
+BINANCE_PATH = PROJECT_ROOT / "data/processed/binance_ohlcv_clean.csv"
+
+# About 95% of days differ by under 0.3%; 1% flags clearly late or wrong snapshots.
+MAX_CLOSE_DIFFERENCE = 0.01
 
 METRIC_COLUMNS = {
     "prices": "coingecko_price_usd",
@@ -34,9 +45,13 @@ METRIC_COLUMNS = {
 def clean_coingecko_market_chart(
     raw_path=RAW_PATH,
     output_path=CLEAN_PATH,
+    binance_path=BINANCE_PATH,
 ) -> pd.DataFrame:
     if not raw_path.exists():
         raise FileNotFoundError(f"Raw file not found: {raw_path}")
+
+    if not binance_path.exists():
+        raise FileNotFoundError(f"Clean Binance file not found: {binance_path}")
 
     with open(raw_path, "r", encoding="utf-8") as file:
         raw_data = json.load(file)
@@ -82,12 +97,18 @@ def clean_coingecko_market_chart(
 
         coin_df["symbol"] = str(symbol).strip().upper()
         coin_df["coingecko_id"] = coingecko_id
-        coin_df["date"] = pd.to_datetime(
+
+        observed_at = pd.to_datetime(
             coin_df["timestamp"],
             unit="ms",
             utc=True,
             errors="coerce",
-        ).dt.date
+        )
+
+        # The last point is the live price at request time, not a daily value.
+        is_daily = observed_at == observed_at.dt.normalize()
+        coin_df["date"] = (observed_at - pd.Timedelta(days=1)).dt.date
+        coin_df = coin_df[is_daily]
 
         cleaned_frames.append(coin_df)
 
@@ -114,7 +135,7 @@ def clean_coingecko_market_chart(
     df = df[df["date"] < today_utc].copy()
 
     logger.info(
-        "Dropped %s incomplete current-day CoinGecko rows",
+        "Dropped %s CoinGecko rows for days that have not ended",
         before_incomplete - len(df),
     )
 
@@ -151,6 +172,29 @@ def clean_coingecko_market_chart(
         logger.warning("Dropping %s duplicate CoinGecko date rows", duplicate_count)
 
     df = df.drop_duplicates(subset=["symbol", "date"], keep="last")
+
+    binance = pd.read_csv(binance_path, usecols=["symbol", "open_time", "close"])
+    binance["date"] = pd.to_datetime(binance["open_time"], utc=True).dt.date
+
+    df = df.merge(
+        binance[["symbol", "date", "close"]],
+        on=["symbol", "date"],
+        how="left",
+        validate="one_to_one",
+    )
+
+    # A missing Binance close gives a null difference, which also fails the check.
+    difference = (df["coingecko_price_usd"] / df["close"] - 1).abs()
+    matches_close = difference <= MAX_CLOSE_DIFFERENCE
+
+    if not matches_close.all():
+        logger.warning(
+            "Dropping %s CoinGecko rows that do not match a Binance close:\n%s",
+            (~matches_close).sum(),
+            df.loc[~matches_close, ["symbol", "date"]].to_string(index=False),
+        )
+
+    df = df.loc[matches_close, output_columns]
 
     df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
 

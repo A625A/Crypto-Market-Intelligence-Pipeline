@@ -20,8 +20,8 @@ with Optuna closes nearly all of that gap by shrinking the weights almost to zer
 
 | Forecast | RMSE | MAE | R² vs zero | Direction accuracy |
 |---|---|---|---|---|
-| Ridge | 0.0310 | 0.0213 | -0.067 | 51.0% |
-| Tuned ridge | 0.0301 | 0.0208 | -0.004 | 50.1% |
+| Ridge | 0.0310 | 0.0215 | -0.068 | 50.7% |
+| Tuned ridge | 0.0300 | 0.0207 | -0.002 | 51.5% |
 | Zero | 0.0300 | 0.0208 | 0 | 50.9% |
 | Historical mean | 0.0300 | 0.0208 | -0.002 | 48.9% |
 | Persistence | 0.0423 | 0.0300 | -0.986 | 50.3% |
@@ -32,13 +32,13 @@ non-up days. R² against zero is negative for each asset, for both ridge models.
 
 | Model | Compared with | Daily MSE improvement | t-statistic | Beats it (t > 2) |
 |---|---|---|---|---|
-| Ridge | Zero | -0.000061 | -2.07 | No |
-| Ridge | Historical mean | -0.000059 | -2.02 | No |
-| Ridge | Persistence | 0.000827 | 3.38 | Yes |
-| Tuned ridge | Zero | -0.000003 | -0.59 | No |
-| Tuned ridge | Historical mean | -0.000001 | -0.25 | No |
-| Tuned ridge | Persistence | 0.000884 | 3.77 | Yes |
-| Tuned ridge | Ridge | 0.000057 | 2.22 | Yes |
+| Ridge | Zero | -0.000061 | -2.33 | No |
+| Ridge | Historical mean | -0.000059 | -2.28 | No |
+| Ridge | Persistence | 0.000826 | 3.47 | Yes |
+| Tuned ridge | Zero | -0.000002 | -0.62 | No |
+| Tuned ridge | Historical mean | 0.0000003 | 0.15 | No |
+| Tuned ridge | Persistence | 0.000886 | 3.83 | Yes |
+| Tuned ridge | Ridge | 0.000060 | 2.34 | Yes |
 
 Each day counts once in this test, because the three assets move together.
 
@@ -48,8 +48,8 @@ Each day counts once in this test, because the three assets move together.
 walk-forward step, Optuna tries 30 values between 0.01 and 1,000,000. It scores
 them on the last 90 training days only, so it never sees the test block.
 
-It chose about 960,000, near the top of the range, in 5 of the 10 steps. The
-other five were between 1,700 and 7,400, far above the default of 1. At the top
+It chose about 960,000, near the top of the range, in 7 of the 10 steps. The
+other three were between 1,500 and 3,600, far above the default of 1. At the top
 of the range the model predicts almost the same small average return every day.
 **This means these features gave little usable linear signal in this period.**
 It does not rule out signal that a different model or other features could find.
@@ -57,24 +57,21 @@ It does not rule out signal that a different model or other features could find.
 Rows from 2026-09-18 on are excluded from every run (`HOLDOUT_START`). They are
 kept for one final test, where a model must beat both zero and the untuned
 ridge with t above 2. That period covers about 95 days, so it can only confirm a
-large improvement. The market-only forecast on `prototype/daily-forecast-v01`
+large improvement. The market-only forecast in `src/forecasting.py`
 was already validated on most of those days, so they are new to this model but not to the project.
 
 ## Which data and code this used
 
 - **Raw files saved on 2026-09-18**, not a fresh download. That day's Binance
-  candle was still open when it was saved, so it was removed first. The cleaner
-  on `main` would have accepted it as complete.
-- **CoinGecko dates:** the table uses the cleaner on `main`, where CoinGecko
-  values sit one day late. With the fix from pull request 5, R² vs zero is
-  -0.068 for ridge and -0.002 for tuned ridge, so the conclusion is the same.
-- **Newest-day candle fix:** not on `main` at the time of this run. It does not
-  change these scores, because the newest day has no label. It does matter for
-  forecasting tomorrow, which this baseline does not do.
+  candle was still open when it was saved, and the cleaner drops it.
+- **Both data fixes are included:** CoinGecko values sit on the day they close,
+  and the newest day keeps its candle features.
+- An earlier run without the CoinGecko fix gave R² vs zero of -0.067 for ridge
+  and -0.004 for tuned ridge, so the conclusion did not depend on it.
 
 ## One change made after the first run
 
-The first run gave R² vs zero of -0.323. Most of that came from one forecast of
+The first run, before the CoinGecko fix, gave R² vs zero of -0.323. Most of that came from one forecast of
 +40% for BTC on 2026-01-19, caused by CoinGecko reporting the previous day's
 volume as 0.34 billion USD instead of tens of billions. Scaled inputs are now
 clipped to 5 standard deviations. This setting was added after seeing
