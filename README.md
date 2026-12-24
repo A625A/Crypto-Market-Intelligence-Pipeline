@@ -15,16 +15,23 @@ python3.13 -m venv .venv
 
 Open [the local app](http://127.0.0.1:8501). Stop with Ctrl+C.
 
-1. **Refresh market data** after 18:00 Guatemala, the UTC midnight boundary.
+![Forecast page](docs/images/dashboard.png)
+
+*Bitcoin and Ethereum closes are real, up to May 2026. Solana's path, daily
+ranges and volumes are simulated for this picture.*
+
+The Forecast page shows one button at a time, the next step for the day.
+
+1. **Get latest prices** after 18:00 Guatemala, the UTC midnight boundary.
    The first run needs internet access to Binance. A failed refresh preserves
    the last verified snapshot. Older data remains available for inspection.
-2. **Evaluate completed forecasts** when you have previous predictions. Check
-   Prediction history for realized outcomes and probability scores.
-3. **Generate and save forecasts** for the current open target. Before 18:00
+2. **Make the forecast** for the current open target. Before 18:00
    the target closes this evening. After 18:00 refresh first for tomorrow's
    target. A repeat preserves the first issue time, values and validation.
    The horizon runs from actual issuance to the target close.
-4. Inspect Model & data quality. The [historical comparison](docs/evaluation/results.md)
+3. **Score finished forecasts** from earlier days. Track record shows every
+   call against the real move.
+4. Open Model check. The [historical comparison](docs/evaluation/results.md)
    and live scores answer different questions. A model may trail a benchmark.
 
 The dashboard reads only local products. Refresh preserves Binance responses

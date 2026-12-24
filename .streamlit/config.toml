@@ -1,6 +1,7 @@
 [server]
 address = "127.0.0.1"
 headless = true
+enableStaticServing = true
 
 [browser]
 gatherUsageStats = false
@@ -9,10 +10,16 @@ gatherUsageStats = false
 toolbarMode = "minimal"
 
 [theme]
-base = "dark"
-backgroundColor = "#101417"
-secondaryBackgroundColor = "#1c2328"
-textColor = "#eaf0f3"
-primaryColor = "#65d9b2"
-borderColor = "#303a40"
-baseRadius = "0.5rem"
+base = "light"
+font = "Familjen Grotesk, sans-serif"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f3f7"
+textColor = "#14213d"
+primaryColor = "#14213d"
+borderColor = "#cdd3de"
+baseRadius = "0.375rem"
+
+[[theme.fontFaces]]
+family = "Familjen Grotesk"
+url = "app/static/familjen-grotesk.woff2"
+weight = "400 700"
