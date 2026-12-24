@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from src import direction_signal
-from src.direction_signal import HOLDOUT_START, score_signal
+from src.direction_signal import HOLDOUT_START, news_signal, score_signal
 from src.market import FEATURES, SYMBOLS
 
 
@@ -92,3 +92,25 @@ def test_too_little_history_is_refused(prices):
     short = signal_from(prices, 1.0).tail(3 * 200)
     with pytest.raises(ValueError, match="199 days"):
         score_signal(prices, short)
+
+
+def test_news_is_compared_with_the_week_before(tmp_path):
+    days = pd.date_range("2026-01-01", periods=9)
+    news = pd.DataFrame({"date": days, "articles": 100, "crypto_articles": [10] * 7 + [20, 10],
+                         "crypto_tone": [1.0] * 7 + [3.0, 1.0]})
+    path = tmp_path / "news.csv"
+    news.to_csv(path, index=False)
+    signal = news_signal(path).set_index("date")
+    assert signal.loc["2026-01-08", "news_tone_change"] == pytest.approx(2.0)
+    assert signal.loc["2026-01-08", "news_share_change"] == pytest.approx(1.0)
+    assert signal.loc["2026-01-03"].isna().all()  # Too little to compare with.
+
+    # A later day never changes an earlier row.
+    news.iloc[:8].to_csv(path, index=False)
+    pd.testing.assert_frame_equal(news_signal(path).set_index("date"), signal.iloc[:8], check_freq=False)
+
+    # A missing day stays empty and is not replaced by its neighbor.
+    news.drop(index=6).to_csv(path, index=False)
+    gap = news_signal(path).set_index("date")
+    assert gap.loc["2026-01-07"].isna().all()
+    assert gap.loc["2026-01-08", "news_tone_change"] == pytest.approx(2.0)
