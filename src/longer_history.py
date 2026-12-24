@@ -30,7 +30,7 @@ TARGET = "target_return_next_1d"
 TRENDS = [*FEATURES, "return_30d", "return_90d"]
 
 
-def _logistic():
+def logistic():
     return make_pipeline(StandardScaler(), LogisticRegression())
 
 
@@ -41,9 +41,9 @@ def _trees():
 
 # Name: model, inputs, and how many past days it learns from (None means all).
 RECIPES = {
-    "Two years": (_logistic, FEATURES, 730),
-    "All years": (_logistic, FEATURES, None),
-    "All years with trends": (_logistic, TRENDS, None),
+    "Two years": (logistic, FEATURES, 730),
+    "All years": (logistic, FEATURES, None),
+    "All years with trends": (logistic, TRENDS, None),
     "Trees with trends": (_trees, TRENDS, None),
 }
 
@@ -57,8 +57,8 @@ def build_rows(candles: pd.DataFrame) -> pd.DataFrame:
     return rows[["symbol", "open_time", "up", *TRENDS]].sort_values(["open_time", "symbol"])
 
 
-def score_recipes(rows: pd.DataFrame, period: tuple[str, str], names) -> pd.DataFrame:
-    """Score recipes on every day of a period, next to the simple guess."""
+def forecast(rows: pd.DataFrame, period: tuple[str, str], recipes: dict) -> pd.DataFrame:
+    """Each recipe's chance of "up" for every day of a period, beside the simple guess."""
     start, end = (pd.Timestamp(day, tz="UTC") for day in period)
     blocks = []
     for first in pd.date_range(start, end, freq=f"{REFIT_DAYS}D"):
@@ -66,24 +66,32 @@ def score_recipes(rows: pd.DataFrame, period: tuple[str, str], names) -> pd.Data
         train = rows[rows["open_time"] < first]
         test = rows[rows["open_time"].between(first, last)]
         chances = {"Simple guess": np.full(len(test), train["up"].mean())}
-        for name in names:
-            model, columns, days = RECIPES[name]
+        for name, (model, columns, days) in recipes.items():
             recent = train if days is None else train[
                 train["open_time"] >= first - pd.Timedelta(days=days)]
             fitted = model().fit(recent[columns], recent["up"])
             chances[name] = fitted.predict_proba(test[columns])[:, 1]
         blocks.append(test[["open_time", "up"]].assign(**chances))
-    result = pd.concat(blocks)
+    return pd.concat(blocks)
 
+
+def improvement(result: pd.DataFrame, name: str, over: str) -> tuple[float, float]:
+    """95% range of how much lower one forecast's Brier score is than another's."""
+    gain = (result[over] - result["up"]) ** 2 - (result[name] - result["up"]) ** 2
+    # The coins move together, so each day counts once.
+    return range_of_mean(gain.groupby(result["open_time"]).mean().to_numpy())
+
+
+def score_recipes(rows: pd.DataFrame, period: tuple[str, str], names) -> pd.DataFrame:
+    """Score recipes on every day of a period, next to the simple guess."""
+    result = forecast(rows, period, {name: RECIPES[name] for name in names})
     up = result["up"]
-    simple_error = (result["Simple guess"] - up) ** 2
-    scores = {"Simple guess": {"brier": simple_error.mean(), "right": max(up.mean(), 1 - up.mean())}}
+    scores = {"Simple guess": {"brier": ((result["Simple guess"] - up) ** 2).mean(),
+                               "right": max(up.mean(), 1 - up.mean())}}
     for name in names:
-        error = (result[name] - up) ** 2
-        # The coins move together, so each day counts once.
-        low, high = range_of_mean((simple_error - error).groupby(result["open_time"]).mean().to_numpy())
-        scores[name] = {"brier": error.mean(), "right": ((result[name] > 0.5) == up).mean(),
-                        "low": low, "high": high}
+        low, high = improvement(result, name, over="Simple guess")
+        scores[name] = {"brier": ((result[name] - up) ** 2).mean(),
+                        "right": ((result[name] > 0.5) == up).mean(), "low": low, "high": high}
     return pd.DataFrame(scores).T.assign(coin_days=len(result))
 
 
