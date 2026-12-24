@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+import requests
 from streamlit.testing.v1 import AppTest
 
 from src import dashboard as ui
@@ -63,7 +64,7 @@ def test_track_record_filters_by_coin(history, monkeypatch):
     monkeypatch.setattr(market, "load_market", no_snapshot)
     app = AppTest.from_file(APP).run(timeout=15)
     assert not app.exception
-    assert "1 of 1 calls were right." in page(app)
+    assert "1 of 1 calls right." in page(app)
     app.segmented_control[0].set_value("SOLUSDT").run()
     assert not app.exception
     assert "Nothing scored yet." in page(app)
@@ -102,8 +103,42 @@ def test_next_step_walks_through_the_day(history):
 
 def test_headline_names_each_lean(history):
     batch = history[history.cutoff == CUTOFF]
-    assert ui.headline(batch, CUTOFF) == "Bitcoin leans up.\nSolana leans down."
-    assert ui.headline(batch.iloc[:0], CUTOFF) == "No forecast yet for Friday’s close."
+    assert ui.headline(batch, CUTOFF, CUTOFF) == "Bitcoin leans up.\nSolana leans down."
+    assert ui.headline(batch.iloc[:0], CUTOFF, CUTOFF) == "No forecast yet for Friday’s close."
+
+
+def test_headline_stops_forecasting_a_day_that_has_closed(history):
+    assert ui.headline(history, CUTOFF, CUTOFF + market.DAY) == "Friday has closed."
+
+
+def test_last_result_sums_up_the_newest_scored_day(history):
+    assert ui.last_result(history) == "Last result, Thursday 1 January: right on Bitcoin."
+    missed = history[history.status == "Evaluated"].assign(symbol="ETHUSDT", correct=0)
+    both = pd.concat([history, missed])
+    assert ui.last_result(both).endswith("right on Bitcoin and wrong on Ethereum.")
+    assert ui.last_result(history[history.status == "Pending"]) == ""
+
+
+def test_day_table_has_one_row_per_day_newest_first(history):
+    html = ui.day_table(history, days=14)
+    assert html.count("<tr>") == 3  # Header, 2 January, 1 January.
+    assert html.index("Fri 2 Jan") < html.index("Thu 1 Jan")
+    assert html.count('class="open"') == 2 and html.count('class="right"') == 1
+    assert "Thu 1 Jan" not in ui.day_table(history, days=1)
+
+
+def test_failed_download_explains_itself(monkeypatch, history):
+    def offline():
+        raise requests.ConnectionError("Max retries exceeded")
+
+    monkeypatch.setattr(ledger, "history", lambda: history)
+    monkeypatch.setattr(ledger, "latest_report", lambda: None)
+    monkeypatch.setattr(market, "load_market", no_snapshot)
+    monkeypatch.setattr(market, "refresh", offline)
+    app = AppTest.from_file(APP).run(timeout=15)
+    app.button[0].click().run()
+    assert "Check your connection" in app.error[0].value
+    assert "Max retries" not in app.error[0].value
 
 
 def test_board_shows_each_forecast_and_flags_disagreement(history, frame):
@@ -130,7 +165,7 @@ def test_verdict_does_not_call_a_hair_a_win():
 
 
 def test_tables_escape_text():
-    assert "<script>" not in ui.table(["A"], [("", ["<script>"])])
+    assert "<script>" not in ui.table(["A"], [["<script>"]])
 
 
 def test_board_shows_each_coins_move_size_even_before_a_forecast(history, frame):
