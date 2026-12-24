@@ -180,5 +180,5 @@ def test_board_says_bet_less_only_on_a_high_move(history, frame):
     last_week = frame.symbol.eq("BTCUSDT") & (frame.open_time >= CUTOFF - pd.Timedelta(days=7))
     frame.loc[last_week, "return_1d"] = .05
     html = ui.forecast_board(frame, history.iloc[:0], {}, 30)
-    assert "High move, ±5.0%, bet less" in html
-    assert html.count("bet less") == 1
+    assert "High move, ±5.0%, bet&nbsp;less" in html
+    assert html.count("bet&nbsp;less") == 1
