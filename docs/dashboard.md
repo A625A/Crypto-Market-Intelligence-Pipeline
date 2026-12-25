@@ -29,8 +29,10 @@ axes, the way trading and research tools are, not from big headlines.
 |---|---|---|
 | Small type and tight rows | Everything for the day fits on one laptop screen | It asks more of a first-time reader, so terms are under Definitions |
 | Altair charts, which come with Streamlit | Real axes and hover values, and no drawing code of our own | Less control than hand-drawn SVG |
+| An 80% price range instead of the model's typical miss | A chance that was [checked on past days](evaluation/price-range.md), shown even before a forecast is saved | The average miss now shows only under Evaluation, as MAE |
+| The range comes before the call | The number that passed its test shows first, on a phone too | The call, which is close to a coin flip, moves right |
 | The sortable Streamlit table for saved forecasts | Sorting, search and CSV download for free | Its look can't be changed much |
-| On a phone, tables scroll sideways with the coin fixed | The call and chance show first, and nothing is removed | Some columns need a swipe |
+| On a phone, tables scroll sideways with the coin fixed | The range and call show first, and nothing is removed | Some columns need a swipe |
 | The grey 95% ranges treat calls as independent | A simple check that readers know | Coins move together, so the true range is wider |
 
 **What the earlier versions got wrong.** The first design bet on one clear headline

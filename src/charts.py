@@ -57,8 +57,8 @@ def _level(value, dash=()):
 
 # Forecast page
 
-def price_chart(candles, forecast, typical_miss):
-    """Daily candles, then the open day's forecast with its typical miss above and below."""
+def price_chart(candles, forecast, price_range):
+    """Daily candles, then the open day's price range and the forecast close on it."""
     days = candles.assign(day=_days(candles.open_time))[["day", "open", "high", "low", "close"]]
     target = days.day.max() + DAY
     x = _date_axis(days.day.min(), target)
@@ -73,15 +73,18 @@ def price_chart(candles, forecast, typical_miss):
         candle.mark_bar(width=_bar_width(len(days))).encode(y=alt.Y("open:Q", scale=scale), y2="close:Q"),
         _level(days.close.iloc[-1], dash=(2, 3)),
     ]
+    if price_range is not None:
+        tips = [_day_tip("Range for"), alt.Tooltip("low:Q", title="Low", format=",.2f"),
+                alt.Tooltip("high:Q", title="High", format=",.2f"),
+                alt.Tooltip("chance:Q", title="Chance inside", format=".0%")]
+        ahead = pd.DataFrame([dict(day=target, low=price_range.low, high=price_range.high, chance=price_range.chance)])
+        layers.append(alt.Chart(ahead).mark_rule(strokeWidth=2, color=COLORS["open"]).encode(
+            x=x, y=alt.Y("low:Q", scale=scale), y2="high:Q", tooltip=tips))
     if forecast is not None:
-        close, miss = forecast.predicted_close, typical_miss * forecast.reference_close
-        tips = [_day_tip("Forecast for"), alt.Tooltip("close:Q", title="Close", format=",.2f"),
-                alt.Tooltip("low:Q", title="Minus typical miss", format=",.2f"),
-                alt.Tooltip("high:Q", title="Plus typical miss", format=",.2f")]
-        ahead = alt.Chart(pd.DataFrame([dict(day=target, close=close, low=close - miss, high=close + miss)])).encode(
-            x=x, tooltip=tips, color=alt.value(COLORS["open"]))
-        layers += [ahead.mark_rule(strokeWidth=2).encode(y=alt.Y("low:Q", scale=scale), y2="high:Q"),
-                   ahead.mark_point(filled=True, size=50, opacity=1).encode(y=alt.Y("close:Q", scale=scale))]
+        tips = [_day_tip("Forecast for"), alt.Tooltip("close:Q", title="Close", format=",.2f")]
+        ahead = pd.DataFrame([dict(day=target, close=forecast.predicted_close)])
+        layers.append(alt.Chart(ahead).mark_point(filled=True, size=50, opacity=1, color=COLORS["open"]).encode(
+            x=x, y=alt.Y("close:Q", scale=scale), tooltip=tips))
     return _finish(320, *layers)
 
 

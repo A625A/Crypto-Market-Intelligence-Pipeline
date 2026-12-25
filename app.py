@@ -9,6 +9,7 @@ import streamlit as st
 
 from src import charts, ledger, market
 from src import dashboard as ui
+from src.price_range import predict_price_range
 
 logger = logging.getLogger(__name__)
 ACTIONS = {
@@ -18,12 +19,13 @@ ACTIONS = {
 }
 FORECAST_NOTES = """<details><summary>Definitions</summary><dl class="terms">
 <dt>Return</dt><dd>Forecast change from the last close to the next one.</dd>
-<dt>Typical miss</dt><dd>The model's average error over 90 replayed days. Larger misses are normal.</dd>
+<dt>80% range</dt><dd>Where the next close should land 8 times out of 10. On 1,430 past days not used to design it,
+80% did. It says nothing about which side.</dd>
 <dt>P(up)</dt><dd>Chance of a higher close. The bar grows from 50%, which is a coin flip. Down includes no change.</dd>
 <dt>Expected move</dt><dd>Average daily move over the last 7 days, up or down, ranked against the coin's own past year.
 High means more risk, so bet less, on paper only.</dd>
 <dt>Vol 30d, yr</dt><dd>Standard deviation of the last 30 daily returns, scaled to a year.</dd></dl></details>"""
-CHART_KEY = """<p class="note"><i class="swatch open"></i>Forecast and typical miss
+CHART_KEY = """<p class="note"><i class="swatch open"></i>Forecast close and 80% range
 <i class="swatch right"></i>Right call <i class="swatch wrong"></i>Wrong call. Lower bars show the actual daily return.</p>"""
 SCORE_NOTES = """<details><summary>Definitions</summary><dl class="terms">
 <dt>95% range</dt><dd>Where the true hit rate could plausibly be. It treats calls as independent, but coins move
@@ -88,9 +90,7 @@ def forecast_view(meta, frame, history, step):
         return
     cutoff = pd.Timestamp(meta["cutoff"])
     batch = history[history.cutoff == cutoff]
-    report = ledger.latest_report() if not batch.empty else None
-    miss = {s: scores[0]["mae"] for s, scores in report["by_symbol"].items()} if report else {}
-    st.html(ui.forecast_table(frame, history, batch, miss))
+    st.html(ui.forecast_table(frame, history, batch))
     closes = frame[frame.open_time == cutoff - market.DAY].set_index("symbol").close
     if (batch.reference_close != batch.symbol.map(closes)).any():
         st.warning("Binance has since revised a closing price. Saved forecasts keep the original.")
@@ -106,7 +106,7 @@ def forecast_view(meta, frame, history, step):
         change = coin.close.iloc[-1] / coin.close.iloc[0] - 1
         with column:
             panel(f"{ui.ticker(symbol)}/USDT", f"{days}d {ui.signed(change, 1)}")
-            st.altair_chart(charts.price_chart(coin, forecasts.get(symbol), miss.get(symbol, 0)), theme=None)
+            st.altair_chart(charts.price_chart(coin, forecasts.get(symbol), predict_price_range(frame, symbol)), theme=None)
             st.altair_chart(charts.call_chart(history[history.symbol == symbol], coin.open_time.iloc[0], cutoff), theme=None)
     st.html(f'<p class="note">{ui.disagreements(batch)}</p>{FORECAST_NOTES}')
 

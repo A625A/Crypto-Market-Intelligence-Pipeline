@@ -14,6 +14,7 @@ import pandas as pd
 
 from src.market import DAY, SYMBOLS
 from src.move_size import predict_move_size
+from src.price_range import CHANCE, predict_price_range
 
 LOCAL = ZoneInfo("America/Guatemala")
 # Every color and what it means. The stylesheet and the charts both read this list.
@@ -98,14 +99,14 @@ def _chance(probability):
             f'style="{side}:50%;width:{reach:.0f}%"></i></i>')
 
 
-def _forecast_cells(forecast, typical_miss, move):
+def _forecast_cells(forecast, price_range, move):
     expected_move = f"±{move.size:.1%} {move.label}" + (", bet less" if move.label == "high" else "")
+    expected_range = f"{price(price_range.low)} to {price(price_range.high, like=price_range.low)}" if price_range else ""
     if forecast is None:
-        return ["None yet", "", "", "", "", expected_move]
+        return [expected_range, "None yet", "", "", "", expected_move]
     up = forecast.direction == "Up"
-    return [f'<span class="{"up" if up else "down"}">{"▲ Up" if up else "▼ Down"}</span>',
-            _chance(forecast.probability_up), price(forecast.predicted_close), signed(forecast.expected_return),
-            f"±{price(typical_miss * forecast.reference_close, like=forecast.predicted_close)}", expected_move]
+    return [expected_range, f'<span class="{"up" if up else "down"}">{"▲ Up" if up else "▼ Down"}</span>',
+            _chance(forecast.probability_up), price(forecast.predicted_close), signed(forecast.expected_return), expected_move]
 
 
 def _record_cells(calls):
@@ -118,13 +119,13 @@ def _record_cells(calls):
             f'<span class="{verdict}">{verdict.capitalize()}</span> {percent(last.actual_return)}']
 
 
-def forecast_table(frame, history, batch, typical_miss):
+def forecast_table(frame, history, batch):
     """One row per coin: where it is, where the model thinks it closes next, and how it has done."""
     cutoff = frame.open_time.max() + DAY
     forecasts = {row.symbol: row for row in batch.itertuples()}
     scored = history[history.status == "Evaluated"]
     groups = [("", 2, ""), (f"Forecast for the {cutoff:%a %d %b} close", 6, "open"), ("Market", 4, ""), ("Record", 2, "")]
-    columns = ["Coin", "Last", "Call", "P(up)", "Close", "Return", "Typical miss", "Expected move",
+    columns = ["Coin", "Last", f"{CHANCE:.0%} range", "Call", "P(up)", "Close", "Return", "Expected move",
                "1d", "7d", "30d", "Vol 30d, yr", "Hit rate", "Last call"]
     rows = ""
     for symbol in SYMBOLS:
@@ -133,7 +134,7 @@ def forecast_table(frame, history, batch, typical_miss):
         changes = [signed(closes[-1] / closes[-1 - days] - 1) for days in (1, 7, 30)]
         volatility = coin.return_1d.tail(30).std() * sqrt(365)
         cells = [f"<b>{price(closes[-1])}</b>",
-                 *_forecast_cells(forecasts.get(symbol), typical_miss.get(symbol, 0), predict_move_size(frame, symbol)),
+                 *_forecast_cells(forecasts.get(symbol), predict_price_range(frame, symbol), predict_move_size(frame, symbol)),
                  *changes, f"{volatility:.0%}", *_record_cells(scored[scored.symbol == symbol])]
         rows += (f'<tr><th scope="row"><b>{ticker(symbol)}</b> <span class="wide">{NAMES[symbol]}</span></th>'
                  + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>")

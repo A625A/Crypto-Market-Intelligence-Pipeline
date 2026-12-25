@@ -8,6 +8,7 @@ from streamlit.testing.v1 import AppTest
 
 from src import charts, ledger, market
 from src import dashboard as ui
+from src.price_range import PriceRange
 
 APP = str(Path(__file__).parents[1] / "app.py")
 CUTOFF = pd.Timestamp("2026-01-02", tz="UTC")
@@ -121,7 +122,7 @@ def test_whole_page_draws_once_today_is_saved(history, frame, candles, monkeypat
 
 
 def test_forecast_table_shows_each_call_and_its_record(history, frame):
-    html = ui.forecast_table(frame, history, history[history.cutoff == CUTOFF], {"BTCUSDT": .02, "SOLUSDT": .02})
+    html = ui.forecast_table(frame, history, history[history.cutoff == CUTOFF])
     assert "Forecast for the Fri 02 Jan close" in html
     assert html.count("▲ Up") == 1 and html.count("▼ Down") == 1 and html.count("None yet") == 1
     assert "60.0%" in html and "40.0%" in html
@@ -137,9 +138,24 @@ def test_models_that_disagree_are_named(history):
 def test_expected_move_shows_before_a_forecast_and_warns_only_when_high(history, frame):
     last_week = frame.symbol.eq("BTCUSDT") & (frame.open_time >= CUTOFF - pd.Timedelta(days=7))
     frame.loc[last_week, "return_1d"] = .05
-    html = ui.forecast_table(frame, history, history.iloc[:0], {})
+    html = ui.forecast_table(frame, history, history.iloc[:0])
     assert "±5.0% high, bet less" in html
     assert html.count("bet less") == 1 and html.count("±1.0% mid") == 2
+
+
+def test_price_range_shows_before_a_forecast_and_stays_empty_without_enough_days(history, frame, monkeypatch):
+    assert "80% range" in ui.forecast_table(frame, history, history.iloc[:0])
+    assert " to " not in ui.forecast_table(frame, history, history.iloc[:0])
+    monkeypatch.setattr(ui, "predict_price_range", lambda prices, symbol: PriceRange(95, 105, .8))
+    assert ui.forecast_table(frame, history, history.iloc[:0]).count("95.00 to 105.00") == 3
+
+
+def test_open_day_draws_the_range_with_or_without_a_forecast(history, candles):
+    coin = candles[candles.symbol == "BTCUSDT"]
+    forecast = next(history[history.cutoff == CUTOFF].itertuples())
+    layers = [len(charts.price_chart(coin, f, r).to_dict()["layer"])
+              for f, r in [(None, None), (None, PriceRange(95, 105, .8)), (forecast, PriceRange(95, 105, .8))]]
+    assert layers == [3, 4, 5]
 
 
 def test_hit_range_narrows_with_more_calls():
@@ -164,7 +180,7 @@ def test_ledger_table_names_each_result(history):
 def test_candles_and_calls_share_the_same_days(history, candles):
     coin = candles[candles.symbol == "BTCUSDT"]
     forecast = next(history[history.cutoff == CUTOFF].itertuples())
-    price = charts.price_chart(coin, forecast, .02).to_dict()
+    price = charts.price_chart(coin, forecast, PriceRange(95, 105, .8)).to_dict()
     calls = charts.call_chart(history[history.symbol == "BTCUSDT"], coin.open_time.iloc[0], CUTOFF).to_dict()
     assert price["layer"][0]["encoding"]["x"]["scale"] == calls["layer"][0]["encoding"]["x"]["scale"]
 
