@@ -51,8 +51,8 @@ Open [the local app](http://127.0.0.1:8501). Stop with Ctrl+C.
 
 ![Forecast page](docs/images/dashboard.png)
 
-*Bitcoin and Ethereum closes are real, up to May 2026. Solana's path, daily
-ranges and volumes are simulated for this picture.*
+*Real Binance prices up to 30 November 2026. The record in this picture is a
+replay on past days, not live forecasts.*
 
 The Forecast page shows one button at a time, the next step for the day.
 
@@ -77,7 +77,7 @@ Close the app before copying it for local backup. No scheduler runs.
 
 See the [market](docs/contracts/market.md) and [forecast](docs/contracts/forecasts.md)
 contracts, [decision](docs/adr/0002-local-daily-forecasts.md),
-[research protocol](docs/evaluation/protocol.md), [Fear & Greed and news test](docs/evaluation/direction-signals.md), [longer history test](docs/evaluation/longer-history.md), [buying pressure test](docs/evaluation/buying-pressure.md), [bet less test](docs/evaluation/bet-less.md), [final exam](docs/evaluation/final-exam.md), [source review](docs/data-feasibility.md)
+[research protocol](docs/evaluation/protocol.md), [Fear & Greed and news test](docs/evaluation/direction-signals.md), [longer history test](docs/evaluation/longer-history.md), [buying pressure test](docs/evaluation/buying-pressure.md), [bet less test](docs/evaluation/bet-less.md), [final exam](docs/evaluation/final-exam.md), [price range test](docs/evaluation/price-range.md), [source review](docs/data-feasibility.md)
 and [dashboard design](docs/dashboard.md).
 
 ## Pipeline at a Glance

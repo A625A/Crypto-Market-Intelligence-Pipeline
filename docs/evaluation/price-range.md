@@ -41,3 +41,31 @@ only if all three are true:
 **What was seen before:** move sizes on 2026 days were already looked at in the
 [final exam](final-exam.md), and direction models were scored on 2023 to 2026. No
 price range was ever tried on these years.
+
+## Exam result: pass · 2026-12-24
+
+Run once, after the plan and the code above were committed. 4,290 coin-days on
+1,430 dates.
+
+| | Inside | Calm days | Wild days | Average width | Score, lower is better |
+|---|---:|---:|---:|---:|---:|
+| **Our range** | **80.0%** | 79.0% | 81.7% | 7.5% | **0.1210** |
+| Same width | 81.4% | 84.4% | 76.0% | 7.8% | 0.1225 |
+
+All three rules are met. The 95% range for "inside" is 78.3% to 81.5%.
+
+| | BTC | ETH | SOL | 2023 | 2024 | 2025 | 2026, to November |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Inside | 79.7% | 80.3% | 80.0% | 78.9% | 79.6% | 80.6% | 80.9% |
+
+**What this does and does not show**
+
+- The stated 80% was true for every coin and every year, within about a point.
+- The gain over the "same width" range is small: its score is 1.2% better (95%
+  range 0.1% to 2.4%). The clearer win is that ours holds on calm and wild days.
+- One close in five still lands outside, sometimes far outside in a crash. The
+  range says how often, not how bad.
+- It says nothing about up or down.
+
+Rebuild it with `python -m src.extractors.binance_history`, then
+`python -m src.range_exam`. The 95% ranges come from resampling 14-day blocks.
