@@ -31,3 +31,44 @@ on the same days:
 
 **Andy's bet:** C will beat A. Andy also explained why B is there: it is the
 control group.
+
+The plan above was committed before the test was run, and it did not change.
+
+## Result: they do not help · 2026-12-25
+
+332 days (996 coin-days), run once, using market snapshot
+`51eb4e84fe3046b5bd85bd7da5849358` and the VIX and Fear & Greed values saved on
+2026-09-18.
+
+| Guess | Average miss, lower is better |
+|---|---:|
+| **A. Last 7 moves** | **1.50 points** |
+| B. Small model, no clues | 1.52 points |
+| C. Small model with clues | 1.55 points |
+
+| Rule | 95% range of C's improvement | Passed |
+|---|---:|---|
+| C beats B, so the clues add something | -0.05 to just below zero points | **No** |
+| C beats A, so it is worth using | -0.10 to +0.02 points | **No** |
+
+## What this means
+
+- The clues made the model slightly worse. They gave it more ways to learn noise.
+- The model without clues did not beat the plain average either. The simplest
+  guess is still the best one we have, so the dashboard does not change.
+- The clues have not earned a second test, so days from 2026-12-23 on stay unused.
+- Not tested: whether the clues help in other years. Only two years of them are saved.
+
+## Was the plan right?
+
+Yes on the control group. It shows that the clues themselves added nothing, not
+only that this model lost. Andy bet that C would win, and it came last.
+
+## Run it again
+
+```bash
+python -m src.move_size_clues
+```
+
+It needs a market snapshot, `macro_features.parquet` and `fear_greed_clean.csv`.
+The 95% ranges come from resampling 14-day blocks.
