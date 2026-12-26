@@ -90,6 +90,7 @@ source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 
 python -m streamlit run app.py    # the dashboard
+python -m src.daily_run           # save today's forecast without the buttons
 python -m pytest -q               # the tests, no internet needed
 ```
 
@@ -108,6 +109,7 @@ python -m src.run_pipeline
 | `src/market.py` | Downloads and checks prices |
 | `src/move_size.py`, `src/price_range.py`, `src/forecasting.py` | The three guesses |
 | `src/ledger.py` | Saves forecasts and scores them |
+| `src/daily_run.py` | Keeps the live record going with one command |
 | `src/extractors/`, `src/transformers/`, `src/features/` | Collect, clean and prepare each source |
 | `src/run_pipeline.py`, `src/models/` | The one-command run and the baseline models |
 | `docs/evaluation/` | Every test and its result |
