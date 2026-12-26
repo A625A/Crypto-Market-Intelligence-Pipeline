@@ -25,4 +25,4 @@ for snapshot identity and replay. Treat provider access as distinct from
 redistribution rights. No redistribution license has been verified for the
 market or auxiliary inputs. Keep raw data, licensed models and API keys local.
 No collection was scheduled. For an approved development trial use the existing
-README NewsAPI command with a local key and inspect all three scan statuses.
+NewsAPI command in [news.md](news.md) with a local key and inspect all three scan statuses.

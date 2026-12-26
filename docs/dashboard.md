@@ -55,3 +55,26 @@ there, and a test fails if they stop matching.
 
 The fonts are IBM Plex Sans and its condensed width (SIL Open Font License), stored
 in `static/` so the app works offline.
+
+## Daily use
+
+The Forecast page shows one button at a time, the next step for the day.
+
+1. **Get latest prices** after 18:00 Guatemala, the UTC midnight boundary.
+   The first run needs internet access to Binance. A failed refresh preserves
+   the last verified snapshot. Older data remains available for inspection.
+2. **Make the forecast** for the current open target. Before 18:00
+   the target closes this evening. After 18:00 refresh first for tomorrow's
+   target. A repeat preserves the first issue time, values and validation.
+   The horizon runs from actual issuance to the target close.
+3. **Score finished forecasts** from earlier days. Data lists every
+   call beside the actual close.
+4. Open Evaluation. The [historical comparison](evaluation/results.md)
+   and live scores answer different questions. A model may trail a benchmark.
+
+The dashboard reads only local products. Refresh preserves Binance responses
+as Bronze, validates 730 completed candles per pair as Silver and builds Gold
+Parquet predictors. Generation fits standardized logistic and Ridge models.
+SQLite preserves forecasts, validation reports and separate outcomes. Keep
+the whole ignored `data/prototype/` directory to retain history across restarts.
+Close the app before copying it for local backup. No scheduler runs.
