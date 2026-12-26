@@ -77,4 +77,15 @@ as Bronze, validates 730 completed candles per pair as Silver and builds Gold
 Parquet predictors. Generation fits standardized logistic and Ridge models.
 SQLite preserves forecasts, validation reports and separate outcomes. Keep
 the whole ignored `data/prototype/` directory to retain history across restarts.
-Close the app before copying it for local backup. No scheduler runs.
+Close the app before copying it for local backup.
+
+### Without the buttons
+
+```bash
+python -m src.daily_run
+```
+
+This does steps 1 to 3: it gets prices, scores what has closed and saves the next
+forecast. Schedule it a few minutes after 00:00 UTC, 18:00 in Guatemala. Running it
+again the same day is safe, because the first saved forecast always stays. A missed
+day stays missing: a forecast made after the close would not be a forecast.
