@@ -78,6 +78,22 @@ clipped to 5 standard deviations. This setting was added after seeing
 results, so treat the improvement from -0.323 to -0.067 as a data repair, not
 as evidence of skill. The model lost to zero both ways. The holdout days were not used for this change.
 
+## Repeated on a fresh download, 2026-12-26
+
+The full run, `python -m src.run_pipeline`, was repeated with live downloads.
+The conclusion is the same: **neither ridge model beats predicting zero.**
+
+| Forecast | RMSE | R² vs zero | t-statistic against zero |
+|---|---:|---:|---:|
+| Ridge | 0.0276 | -0.089 | -2.43 |
+| Tuned ridge | 0.0265 | -0.001 | -0.29 |
+| Zero | 0.0265 | 0 | |
+
+This run scores 193 days instead of 291. The download covers a fixed number of
+recent days, so it now starts later, while the scored days still stop before
+2026-09-18. These days overlap with the first run, so this shows that the
+pipeline works from start to finish. It is not new evidence about the model.
+
 ## Limits
 
 - CoinGecko's free plan covers one year, so its features are empty for most of
