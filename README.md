@@ -30,9 +30,11 @@ This project focuses on the part of market modeling that is easy to get wrong: *
 | FinBERT daily news features | Implemented |
 | Daily forecasts with walk-forward validation (Binance prices only) | Prototype |
 | Local dashboard | Prototype |
-| Models on the combined dataset / backtesting | Next |
+| One-command pipeline run | Implemented |
+| Baseline models on the combined dataset with walk-forward validation | Implemented, do not beat a zero forecast |
+| Backtesting | Next |
 
-The current repository is intentionally a **data and feature-engineering project first**. A small price-only forecast and its dashboard run as a local prototype. Models on the combined dataset and backtesting are the next stages rather than claims presented as finished work
+The current repository is intentionally a **data and feature-engineering project first**. A small price-only forecast and its dashboard run as a local prototype. Baseline models on the combined dataset exist for comparison only. Better models and backtesting are the next stages rather than claims presented as finished work
 
 ## Daily Close Dashboard
 
@@ -493,6 +495,17 @@ COINGECKO_API_PLAN=demo
 
 ## Running the Pipelines
 
+### Everything at once
+
+```bash
+python -m src.run_pipeline
+```
+
+This runs extract, clean, features, the combined dataset and the baseline model
+in order. It needs `FRED_API_KEY` and `COINGECKO_API_KEY`, checks both before
+downloading, and stops at the first step that fails. News is not included.
+The sections below run one source at a time.
+
 ### Binance
 
 ```bash
@@ -590,6 +603,17 @@ any imputer or scaler; also keep training labels' next-day dates before the
 validation boundary. Retaining missing features avoids silently discarding
 history when sources have different coverage.
 
+### Baseline model
+
+```bash
+python -m src.models.baseline
+```
+
+A ridge regression predicts next-day returns from the combined dataset and is
+compared with naive forecasts using walk-forward validation. **It does not beat
+predicting zero.** See [the results](docs/baseline_results.md). Forecasts and
+scores are saved in `data/processed/baseline/`.
+
 ## Tests
 
 ```bash
@@ -608,7 +632,9 @@ perturbations, release-date leakage, raw FRED provenance, and Parquet output.
 ├── src/
 │   ├── extractors/
 │   ├── transformers/
-│   └── features/
+│   ├── features/
+│   ├── models/
+│   └── run_pipeline.py
 ├── tests/
 ├── .env.example
 ├── requirements.txt
