@@ -120,3 +120,9 @@ More detail: [data pipeline](docs/data-pipeline.md), [news collection](docs/news
 - This is a learning project, not financial advice. It places no orders.
 - The live record is only a few days old, so the results above come from past days.
 - One close in five should land outside the 80% range, sometimes far outside.
+
+## License
+
+The code is under the [MIT License](LICENSE). The IBM Plex Sans fonts in `static/` keep
+their own [SIL Open Font License](static/ibm-plex-LICENSE.txt), and data from outside
+sources stays under each provider's terms.
